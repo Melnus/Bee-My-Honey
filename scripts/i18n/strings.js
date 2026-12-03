@@ -16,7 +16,6 @@ export const STR = {
     en: (count) => `Stock Market\n(${count} Tickers)`
   },
   btnFutures: { ja: "花の先物\n(レバレッジ取引)", en: "Flower Futures\n(Leverage Trade)" },
-  btnWallet: { ja: "コールドウォレット\n(物語コード発行/読込)", en: "Cold Wallet\n(Story Code Export/Import)" },
   btnLang: {
     ja: (cur) => ` 言語設定\n(現在: ${cur === "ja" ? "日本語" : "English"})`,
     en: (cur) => ` Language\n(Current: ${cur === "ja" ? "日本語" : "English"})`
@@ -206,53 +205,8 @@ export const STR = {
   futuresNotMatured: { ja: (due) => `§eまだ満期ではありません。Day ${due} に戻ってきてください。`, en: (due) => `§eNot matured yet. Return on Day ${due}.` },
   futuresDefault: { ja: "§4§l[債務不履行!]§r\n§c損失を支払えませんでした！警備バチが制裁に現れます！", en: "§4§l[DEFAULT!]§r\n§cFailed to pay the debt! Enraged bees attack!" },
 
-  walletTitle: { ja: "コールドウォレット", en: "Cold Wallet" },
-  walletBody: {
-    ja: (pub, nonce, honeycomb) =>
-      `公開鍵: ${pub}\nnonce: ${nonce}\n出力可能ハニカム: ${honeycomb}\n\nハニカムをオフラインの「物語合言葉コード」として出力し、\n掲示板等で他人に譲渡できます。別ワールドでも読み込めます。`,
-    en: (pub, nonce, honeycomb) =>
-      `Public Key: ${pub}\nNonce: ${nonce}\nAvailable Honeycomb: ${honeycomb}\n\nExport your Honeycomb as an offline 'story code' to trade\nwith others. Can also be imported into different worlds.`
-  },
-  walletExportBtn: { ja: "出力する（エクスポート）", en: "Export Story Code" },
-  walletImportBtn: { ja: "読み込む（インポート）", en: "Import Story Code" },
-  walletViewLastBtn: { ja: " 直近のコードを再確認", en: " View Last Issued Code" },
-  walletResetBtn: { ja: " シークレットワード再設定", en: " Reset Secret Word" },
-  walletExportEmpty: { ja: "§c出力できるハニカムがありません。", en: "§cYou have no Honeycomb to export." },
-  walletThemeBody: { ja: "物語コードのテーマを選んでください。", en: "Choose a theme for your story code." },
-  walletThemeBee: { ja: " ハチと自然の物語", en: " Bees & Nature Story" },
-  walletThemeOre: { ja: " 鉱石と大地の物語", en: " Ores & Earth Story" },
-  walletSetupTitle: { ja: "ウォレット作成", en: "Create Wallet" },
-  walletSetupLabel: { ja: "シークレットワード（自分だけの合言葉。忘れないように秘密にしてください）", en: "Secret Word (your private phrase — keep it secret and safe)" },
-  walletSetupConfirmLabel: { ja: "確認のため、もう一度入力してください", en: "Enter it again to confirm" },
-  walletSetupMismatch: { ja: "§c入力が一致しませんでした。", en: "§cThe two entries did not match." },
-  walletSetupEmpty: { ja: "§cシークレットワードを入力してください。", en: "§cPlease enter a secret word." },
-  walletSetupCollision: { ja: "§cこの合言葉の公開鍵は既に他人が使っています。別の言葉をお試しください。", en: "§cThe public key from that word is already taken. Try another." },
-  walletSetupDone: {
-    ja: (pub) => `ウォレットを作成しました！\n公開鍵: ${pub}\n\n公開鍵は共有しても安全です。合言葉は絶対に教えないでください。`,
-    en: (pub) => `Wallet created!\nPublic Key: ${pub}\n\nYour public key is safe to share. Never reveal your secret word.`
-  },
-  walletResetTitle: { ja: "シークレットワード再設定", en: "Reset Secret Word" },
-  walletAuthTitle: { ja: "取引の署名", en: "Sign Transaction" },
-  walletAuthLabel: { ja: "シークレットワードを入力してください", en: "Enter your secret word" },
-  walletAuthWrong: { ja: "§cシークレットワードが違います。", en: "§cWrong secret word. Please try again." },
 
-  walletCopyModalTitle: { ja: "取引コード", en: "Transaction Code" },
-  walletCopyModalLabel: {
-    ja: "▼ この画面をスクリーンショットして相手に送ってください\n※コードを知る人は誰でもハニカムを受け取れます。",
-    en: "▼ Screenshot this screen and send it to the recipient\n*Anyone with this code can claim the Honeycomb."
-  },
-  walletNoLastCode: { ja: "§cまだコードを発行していません。", en: "§cNo codes have been issued yet." },
 
-  walletExportMsg: { ja: (n) => `§a[Wallet] ${n} ハニカムを出金し、取引コードを発行しました。`, en: (n) => `§a[Wallet] Withdrew ${n} Honeycomb and generated a story code.` },
-  walletImportTitle: { ja: "物語コード読み込み", en: "Import Story Code" },
-  walletImportPhraseLabel: {
-    ja: (n) => `${n}文目を貼り付け（単語だけでもOK）`,
-    en: (n) => `Sentence ${n} (words only is OK too)`
-  },
-  walletImportBadPhrase: { ja: "§cコードを正しく認識できませんでした。単語や文章を確認してください。", en: "§cInvalid code. Please check the text." },
-  walletImportTampered: { ja: "§cコードが破損しているか、改ざんされています。", en: "§cThis code is corrupted or tampered with." },
-  walletImportUsed: { ja: "§eこのコードは既に使用済み（または追い越されたNonce）です。", en: "§eThis code has already been used." },
-  walletImportSuccess: { ja: (n) => `§a[Wallet] ${n} ハニカムを受け取りました！`, en: (n) => `§a[Wallet] Received ${n} Honeycomb!` },
 
   // --- 動物交易(モブトレード) ---
   mobTradeShowoff: {
@@ -564,6 +518,12 @@ export const STR = {
     ja: (bal, feePct, remaining) => `所持: ${bal}E\nいまオンラインのプレイヤーに送れます。手数料 ${feePct}%(送り主が上乗せで払う)\n今日あと送れる額: ${remaining}E`,
     en: (bal, feePct, remaining) => `Balance: ${bal}E\nSend to players who are online now. Fee ${feePct}% (paid by the sender on top)\nLeft to send today: ${remaining}E`
   },
+  transferCompanyTag: { ja: (name) => `§l${name}§r(自分の会社)`, en: (name) => `§l${name}§r (your company)` },
+  transferCompanyBody: {
+    ja: (name, qty, bal, cash) => `自分の会社「${name}」の口座に${qty}Eを入れます。手数料・上限なし。\n所持: ${bal}E → ${bal - qty}E\n会社の資金: ${cash}E → ${cash + qty}E`,
+    en: (name, qty, bal, cash) => `Deposit ${qty}E into your company "${name}". No fee, no limit.\nBalance: ${bal}E → ${bal - qty}E\nCompany funds: ${cash}E → ${cash + qty}E`
+  },
+  transferCompanyDone: { ja: (name, qty) => `§a会社「${name}」に${qty}Eを入れました。`, en: (name, qty) => `§aDeposited ${qty}E into "${name}".` },
   transferNoPlayers: { ja: "§c送れる相手がいません(オンラインのほかのプレイヤーがいません)。", en: "§cNo one to send to (no other players online)." },
   transferModalTitle: { ja: (name) => `${name}へ送金`, en: (name) => `Send to ${name}` },
   transferConfirmBody: {
@@ -587,6 +547,7 @@ export const STR = {
     en: (name, amount, weeks) => `[Lending] ${amount}E to ${name} / ${weeks} weeks to maturity`
   },
   loanManageNoLend: { ja: "【貸付】なし", en: "[Lending] None" },
+  loanManageOverdue: { ja: (n) => `返済が${n}週遅れています`, en: (n) => `Overdue for ${n} week(s)` },
   loanBtnRepay: { ja: "返済する", en: "Repay" },
   loanRepayTitle: { ja: "繰上返済", en: "Early Repayment" },
   loanRepayToggle: {
@@ -632,7 +593,17 @@ export const STR = {
     en: (limit, min) => `§cYour assets are too low for the smallest request (${min}E). Current borrow limit: ${limit}E.`
   },
   loanPostOverLimit: { ja: (limit) => `§c資産に対して借りられる額を超えています(上限${limit}E)。`, en: (limit) => `§cThat is above what your assets allow (limit ${limit}E).` },
-  loanLendOverLimit: { ja: (limit) => `§c貸せる額を超えています。1件に貸せるのは資産の半分までです(いまの上限${limit}E)。`, en: (limit) => `§cThat is above your lending limit: one loan may be at most half your assets (now ${limit}E).` },
+  loanLendOverLimit: { ja: (limit) => `§c貸せる額を超えています。貸している元本の合計が資産の半分までです(いまあと${limit}E)。`, en: (limit) => `§cThat is above your lending limit: total principal lent may be at most half your assets (${limit}E left now).` },
+  loanBorrowCapacity: { ja: (limit, count) => `\n§7いまの借入: ${count}件 / 追加で借りられる額: あと${limit}E(銀行の最初の1件は審査だけ)`, en: (limit, count) => `\n§7Active loans: ${count} / you can borrow ${limit}E more (the first bank loan only needs screening)` },
+  loanDeniedOverdue: { ja: "§c返済が遅れている借入があるため、新しく借りられません。先に返済してください。", en: "§cYou have an overdue loan, so you cannot borrow more. Repay it first." },
+  loanDeniedOverLimit: { ja: (limit) => `§c資産に対して借りられる額を超えています(あと${limit}E)。`, en: (limit) => `§cThat is above what your assets allow (${limit}E left).` },
+  loanLendBorrowerOverdue: { ja: "§c借り手は返済が遅れているため、貸せません。", en: "§cThe borrower has an overdue loan." },
+  loanManageNth: { ja: (n, line) => `§l借入${n}§r\n${line}`, en: (n, line) => `§lLoan ${n}§r\n${line}` },
+  loanManageNthLend: { ja: (n, line) => `§l貸付${n}§r\n${line}`, en: (n, line) => `§lLending ${n}§r\n${line}` },
+  loanManageCapacity: { ja: (b, l) => `§7借りられる余力: あと${b}E / 貸せる余力: あと${l}E`, en: (b, l) => `§7Borrowing room: ${b}E / lending room: ${l}E` },
+  loanRepaySelectTitle: { ja: "繰上返済する借入を選ぶ", en: "Choose a loan to repay" },
+  loanRepaySelectBody: { ja: (cash) => `どの借入を繰上返済しますか?(所持 ${cash}E)`, en: (cash) => `Which loan do you want to repay early? (balance ${cash}E)` },
+  loanRepayPickBtn: { ja: (n, balance, principal, weeks, who) => `借入${n}: 残高${balance}E(元本${principal}E)/ 残り${weeks}週${who ? " / " + who : ""}`, en: (n, balance, principal, weeks, who) => `Loan ${n}: ${balance}E (principal ${principal}E) / ${weeks}w left${who ? " / " + who : ""}` },
   loanPostTierBtn: {
     ja: (amount, weeks, ratePct, weekly) => `${amount}E / ${weeks}週 / 週利${ratePct}% / 週${weekly}E`,
     en: (amount, weeks, ratePct, weekly) => `${amount}E / ${weeks}w / ${ratePct}%/wk / ${weekly}E per week`
@@ -790,7 +761,19 @@ export const STR = {
   laborAbandonedMsg: { ja: (title) => `「${title}」を放棄しました。`, en: (title) => `Abandoned "${title}".` },
 
   laborBtnDispatch: { ja: "派遣する", en: "Dispatch" },
-  laborDispatchGenreBody: { ja: "派遣先のジャンルを選んでください。", en: "Choose a facility type." },
+  laborDispatchGenreBody: {
+    ja: "派遣先のジャンルを選んでください。\n・HRMHRM の施設: 報酬はお金だけ(物は出ません)\n・自分の会社の施設: 建てて派遣すると、ラインの品が会社の在庫に出ます\n・雑用・清掃: 建物のない会社へ(物は出ません)",
+    en: "Choose a facility type.\n- HRMHRM facilities: pay only (no goods)\n- Your own company's facility: build it, dispatch, and the line's goods go to company stock\n- Chores & Cleaning: for companies with no building yet (no goods)"
+  },
+  laborDispatchedPayOnlyMsg: {
+    ja: (name, facilityName, days) => `§a${name}を${facilityName}へ${days}日間派遣しました。(戻ってくるのはお金だけです)`,
+    en: (name, facilityName, days) => `§aDispatched ${name} to ${facilityName} for ${days} days. (Pay only; no goods come back.)`
+  },
+  laborProjectDonePayOnly: {
+    ja: (facility, n, days) => `§a${facility}へ ${n}人を${days}日間派遣しました。(戻ってくるのはお金だけです)`,
+    en: (facility, n, days) => `§aDispatched ${n} to ${facility} for ${days} days. (Pay only; no goods come back.)`
+  },
+  coreChoresMark: { ja: "雑用(物なし)", en: "chores (no goods)" },
   laborDispatchOperatorBody: { ja: "運営主体(施設)を選んでください。", en: "Choose the operator (facility)." },
   laborDispatchDaysBody: {
     ja: "派遣する日数を選んでください。\n日数と賃金に応じた現物が、完了して回収した時に施設へ届きます。",
@@ -896,6 +879,30 @@ export const STR = {
     ja: (over) => (over ? "（100人超過中）" : ""),
     en: (over) => (over ? " (over 100)" : "")
   },
+  laborBtnProject: { ja: "プロジェクトを立案する", en: "Plan a Project" },
+  laborBtnCollectAll: { ja: (n) => `まとめて完了する(${n}人)`, en: (n) => `Complete All (${n})` },
+  laborProjectOperatorBody: { ja: "派遣先(施設)を選んでください。", en: "Choose the destination facility." },
+  laborProjectTitle: { ja: (name) => `プロジェクト: ${name}`, en: (name) => `Project: ${name}` },
+  laborProjectBody: {
+    ja: (idle) => `待機中の村人: ${idle}人。人数を決めると、上の人から自動で派遣します。派遣が終わった人は、あとで「まとめて完了」で回収できます。`,
+    en: (idle) => `Idle villagers: ${idle}. Pick a headcount and they are dispatched from the top of the list. Collect everyone later with "Complete All".`
+  },
+  laborProjectHeadcount: { ja: "人数", en: "Headcount" },
+  laborProjectDays: { ja: "派遣日数", en: "Days" },
+  laborProjectDays3: { ja: "3日間", en: "3 days" },
+  laborProjectDays7: { ja: "7日間", en: "7 days" },
+  laborProjectNoIdle: { ja: "§c待機中の村人がいません。", en: "§cNo idle villagers." },
+  laborProjectDone: {
+    ja: (facility, n, days, outputs) => `§a${facility}へ ${n}人を${days}日間派遣しました。産出予定: ${outputs}`,
+    en: (facility, n, days, outputs) => `§aDispatched ${n} to ${facility} for ${days} days. Expected output: ${outputs}`
+  },
+  laborProjectPartial: { ja: (want, got) => `§e待機中の村人が足りず、${want}人のうち${got}人を派遣しました。`, en: (want, got) => `§eNot enough idle villagers: dispatched ${got} of ${want}.` },
+  laborProjectFail: { ja: "§c派遣できませんでした。", en: "§cCould not dispatch." },
+  laborCollectNone: { ja: "§e完了している派遣はありません。", en: "§eNo completed dispatches." },
+  laborCollectSummary: {
+    ja: (n, margin, accidents, compensation, delivered) => `§a${n}人の派遣を完了しました。手間賃の収入 ${margin}E` + (accidents > 0 ? ` / 事故 ${accidents}件(補填 ${compensation}E)` : "") + (delivered ? `\n納品: ${delivered}` : ""),
+    en: (n, margin, accidents, compensation, delivered) => `§aCompleted ${n} dispatches. Margin earned ${margin}E` + (accidents > 0 ? ` / ${accidents} accident(s) (compensation ${compensation}E)` : "") + (delivered ? `\nDelivered: ${delivered}` : "")
+  },
   laborBtnRegisterVillager: { ja: "近くの村人を登録する", en: "Register Nearby Villager" },
   laborBtnViewEmployees: { ja: "雇用者一覧を見る", en: "View Employees" },
   laborCapReached: { ja: "§cこれ以上登録できません（上限128人）。", en: "§cCannot register any more (128 max)." },
@@ -952,36 +959,6 @@ export const STR = {
   },
   listSeparator: { ja: "、", en: ", " },
   laborNoSkills: { ja: "なし", en: "none" },
-
-  // ------------------------------------------
-  // コールドウォレット管理者設定 (ネットワーク共有シークレット)
-  // ------------------------------------------
-  walletAdminBtn: { ja: "【管理者】持ち出し用ネットワーク設定", en: "[Admin] Network Export Settings" },
-  walletAdminTitle: { ja: "ネットワーク共有シークレット", en: "Network Shared Secret" },
-  walletAdminStatusSet: {
-    ja: "現在: 設定済み（別ワールドへの持ち出しが有効）",
-    en: "Current: Configured (cross-world export enabled)"
-  },
-  walletAdminStatusUnset: {
-    ja: "現在: 未設定（このワールド内でのみ利用可能）",
-    en: "Current: Not set (this world only)"
-  },
-  walletAdminBody: {
-    ja: (statusText) =>
-      `信頼できる他サーバーの運営者と、ゲーム外(Discord等)で事前に同じ文字列を共有し、双方のワールドに同じ値を設定すると、コールドウォレットのコードを両ワールド間でやり取りできます。\n未設定の場合、持ち出し機能は無効になります(このワールド内でのみ安全に利用できます)。\n\n${statusText}`,
-    en: (statusText) =>
-      `Share the same secret string out-of-game (e.g. via Discord) with a trusted server admin, and set it on both worlds to enable cold wallet code exchange between them.\nLeave unset to disable cross-world export (safest, this-world-only mode).\n\n${statusText}`
-  },
-  walletAdminSetBtn: { ja: "設定する", en: "Set secret" },
-  walletAdminClearBtn: { ja: "解除する（持ち出しを無効化）", en: "Clear (disable cross-world export)" },
-  walletAdminClearedMsg: { ja: "§aネットワーク共有シークレットを解除しました。", en: "§aNetwork shared secret cleared." },
-  walletAdminInputTitle: { ja: "ネットワーク共有シークレット", en: "Network Shared Secret" },
-  walletAdminInputField: {
-    ja: "共有する文字列（他サーバーと完全一致させること）",
-    en: "Shared string (must exactly match the other server)"
-  },
-  walletAdminEmptyError: { ja: "§c空文字は設定できません。", en: "§cCannot set an empty value." },
-  walletAdminSetMsg: { ja: "§aネットワーク共有シークレットを設定しました。", en: "§aNetwork shared secret set." },
 
   // ------------------------------------------
   // 株式市場: ストックオプション型配当の説明
@@ -1129,9 +1106,18 @@ export const STR = {
   vmMeetingBody: { ja: "村人たちが集まって、あれこれ話している。", en: "Villagers are gathered, chatting." },
   vmBtnJobs: { ja: "仕事を聞いてみる", en: "Ask about the work" },
   vmBtnWants: { ja: "欲しいものはないか聞く", en: "Ask what they need" },
+  villageSignNone: { ja: "§7この村に、いま出ている依頼はありません", en: "§7This village has no open requests right now" },
+  vmBtnDonors: { ja: "寄贈してくれた人たち", en: "Our donors" },
+  vmDonorsTitle: { ja: "寄贈者", en: "Donors" },
+  vmDonorsNone: { ja: "まだ誰も寄贈していない。", en: "Nobody has donated yet." },
+  vmDonorLine: { ja: (n, d) => `${n} … ${d}`, en: (n, d) => `${n} - ${d}` },
   vmBtnBoard: { ja: "掲示板のことを聞く", en: "Ask about the board" },
   vmJobsTitle: { ja: "村の仕事", en: "Village Work" },
   vmJobsNone: { ja: "この村には、職業ブロックがまだ見つかっていない(検知は1日1回、人が近くにいるときに行う)。村の範囲に、堆肥箱・燻製器・溶鉱炉などの職業ブロックを置くと、村人が仕事を始める。", en: "No job blocks detected in this village yet (checked once a day while someone is nearby). Place job blocks such as composters, smokers or blast furnaces in the village range and the villagers will start working." },
+  vmJobsRvb: {
+    ja: (lines) => `村にある職業ブロック。\n\n${lines}\n\nこの村では、村人が仕事をして、作った品を村の倉庫(と近くのチェスト)に納める。倉庫に残っていた品は、週の締めに村の蔵へ取り込まれて、取引所に出る。`,
+    en: (lines) => `Job blocks in the village.\n\n${lines}\n\nVillagers work and put what they make into the village warehouse (and nearby chests). What was left there is taken into the storehouse at the weekly close and listed on the Exchange.`
+  },
   vmJobsBody: {
     ja: (lines, perDay) => `村にある職業ブロックと、作れるもの(1ブロックにつき1日 ${perDay} 回まで)。\n\n${lines}\n\n作った品は、蔵に入って取引所に出品される。`,
     en: (lines, perDay) => `Job blocks in the village and what they make (up to ${perDay} runs per block per day).\n\n${lines}\n\nWhat is made goes to the storehouse and is listed on the Exchange.`
@@ -1157,6 +1143,10 @@ export const STR = {
   },
   vmGateTitle: { ja: "蔵の門番", en: "Storehouse Keeper" },
   vmGateImported: { ja: (list) => `\n\n§l先週、取引所で仕入れた品§r(地域の需要)\n${list}`, en: (list) => `\n\n§lBought on the Exchange last week§r (regional demand)\n${list}` },
+  vmGateWarehouse: {
+    ja: (lines, value) => `\n\n§l村の倉庫(村の範囲のチェスト)§r(評価額 ${value} E)\n${lines}`,
+    en: (lines, value) => `\n\n§lVillage warehouse (chests in the village)§r (worth ${value} E)\n${lines}`
+  },
   vmGateBody: {
     ja: (stock, value, made, listed) => `「蔵のことなら任せてくれ」\n\n§l蔵の在庫§r(評価額 ${value} E)\n${stock}\n\n§l先週つくった品§r\n${made}\n\n§l取引所に出している品§r\n${listed}`,
     en: (stock, value, made, listed) => `"Leave the storehouse to me."\n\n§lStock§r (worth ${value} E)\n${stock}\n\n§lMade last week§r\n${made}\n\n§lListed on the Exchange§r\n${listed}`
@@ -1234,7 +1224,65 @@ export const STR = {
   coreBtnStock: { ja: "在庫管理", en: "Inventory" },
   coreBtnContracts: { ja: "契約管理", en: "Contracts" },
   coreBtnManage: { ja: "経営管理", en: "Management" },
-  coreComingSoon: { ja: "§7準備中です。", en: "§7Coming soon." },
+  holdTitle: { ja: "保有施設", en: "Facilities" },
+  holdTopBody: {
+    ja: (cash, lines) => `会社の資金: ${cash} E\n会社で取るのは建物の「権利」です。権利を取り、骨ブロックで座標を決めて台座を建てると、3日後に建物が完成します。完成してから、生産ラインを選んで稼働させます。\n\n${lines}`,
+    en: (cash, lines) => `Company funds: ${cash} E\nWhat a company acquires is the right to a building. Take the right, then fix the spot with a bone block to lay the base; the building is completed 3 days later. Pick a production line once it is done.\n\n${lines}`
+  },
+  holdLine: { ja: (name, state) => `・${name}: ${state}`, en: (name, state) => `- ${name}: ${state}` },
+  holdStateNone: { ja: "権利なし", en: "No right" },
+  holdStateRight: { ja: (have, total) => `権利のみ(骨ブロックで台座を建てる / 資材 ${have}/${total})`, en: (have, total) => `Right only (lay the base with a bone block / materials ${have}/${total})` },
+  holdStateBase: { ja: (left) => `台座を建築済み(完成まであと${left}日)`, en: (left) => `Base laid (${left}d until completion)` },
+  holdStateBaseDone: { ja: "台座を建築済み(まもなく完成)", en: "Base laid (completing soon)" },
+  holdStateBuilt: { ja: "建物が完成(ライン未選択)", en: "Building done (no line)" },
+  holdStateStarting: { ja: (left, item) => `立ち上げ中(あと${left}日)/ ${item}`, en: (left, item) => `Starting up (${left}d left) / ${item}` },
+  holdStateRunning: { ja: (n, item) => `稼働中 ${item} ${n}/日`, en: (n, item) => `Running: ${item} ${n}/day` },
+  holdPlanBody: {
+    ja: (name, goods, cash, value, cashHave, prov) => `§l${name}§r${prov ? "(資材・値は仮)" : ""}\n\n§l必要な一般建材(確保)§r\n${goods}\n\n資金で払う分: ${cash} E(会社の資金 ${cashHave} E)\n施設の評価額: 約 ${value} E\nこの費用は「権利の値段」です。権利を取ったあと、骨ブロックで座標を決めると台座が建ち、3日後に建物が完成します。\n§7資材は在庫に置いたまま確保され、台座を建てる時に払われます(足りない分は取り寄せ)。`,
+    en: (name, goods, cash, value, cashHave, prov) => `§l${name}§r${prov ? " (materials and values are provisional)" : ""}\n\n§lGeneral materials (reserved)§r\n${goods}\n\nPaid in funds: ${cash} E (company funds ${cashHave} E)\nFacility value: about ${value} E\nBuild time: 3 days (collect the materials meanwhile)\n§7Materials stay in stock and are only reserved; they are consumed when physically built.`
+  },
+  holdGoodsLine: { ja: (name, got, need) => `・${name} ${got}/${need}`, en: (name, got, need) => `- ${name} ${got}/${need}` },
+  holdAnyLog: { ja: "原木(どの木でも)", en: "Logs (any wood)" },
+  holdBtnStart: { ja: "権利を取る", en: "Acquire the right" },
+  holdBtnReserve: { ja: "在庫から資材を確保する", en: "Reserve materials from stock" },
+  holdBtnBuy: { ja: "不足分を取引所で買う", en: "Buy the missing materials" },
+  holdBtnOrder: { ja: (e) => `不足分を取り寄せる(割高・約 ${e} E)`, en: (e) => `Special-order the missing materials (premium, about ${e} E)` },
+  holdOrdered: { ja: (n, e) => `§a${n} 個を ${e} E で取り寄せ、確保しました。`, en: (n, e) => `§aOrdered ${n} items for ${e} E and reserved them.` },
+  holdOrderedNone: { ja: "§e取り寄せできませんでした(会社の資金が足りません)。", en: "§eCould not order (not enough company funds)." },
+  holdBtnCancel: { ja: "権利を手放す", en: "Give up the right" },
+  holdBtnClose: { ja: "閉じる", en: "Close" },
+  holdBtnSwitch: { ja: "ラインを切り替える", en: "Switch line" },
+  holdBtnPick: { ja: "生産ラインを選ぶ", en: "Choose a production line" },
+  holdBuildingBody: {
+    ja: (name, status, have, total, missing) => `${name}\n状態: ${status}\n資材:${have}/${total}\n${missing}\n\n骨ブロックで座標を確定すると台座が建ち、3日後に建物が完成します。完成してから、ラインを組めます。`,
+    en: (name, status, have, total, missing) => `${name}\nStatus: ${status}\nMaterials: ${have}/${total}\n${missing}\n\nFix the spot with a bone block to lay the base; the building is completed 3 days later. Set up a line after that.`
+  },
+  holdCancelBody: { ja: (refund) => `建設を中止すると資金が三分の一返ってきますが(約${refund}E)、資材は返ってきません。それでも中止しますか?`, en: (refund) => `Cancelling returns a third of the funds (about ${refund} E) but the materials are not returned. Cancel anyway?` },
+  holdYes: { ja: "はい", en: "Yes" },
+  holdNo: { ja: "いいえ", en: "No" },
+  holdLineNoneBody: { ja: (name) => `${name}\n現在稼働しているものはありません。生産するものを選んでください。なお、稼働までに3日かかります。`, en: (name) => `${name}\nNothing is running. Choose what to produce. It takes 3 days to start up.` },
+  holdPickGroup: { ja: "中ジャンルを選ぶ", en: "Choose a category" },
+  holdPickItem: { ja: (group) => `${group}: 小ジャンル(品目)を選ぶ`, en: (group) => `${group}: choose an item` },
+  holdItemBtn: { ja: (name, n) => `${name}(${n}/日)`, en: (name, n) => `${name} (${n}/day)` },
+  holdRunningBody: {
+    ja: (name, n, group, item, state, bonus) => `${name}\n現在の生産ライン: ${n}/日\n中ジャンル: ${group}\n小ジャンル: ${item}\n${state}${bonus > 0 ? `\n物理建築のボーナス: +${Math.round(bonus * 100)}%` : ""}`,
+    en: (name, n, group, item, state, bonus) => `${name}\nCurrent line: ${n}/day\nCategory: ${group}\nItem: ${item}\n${state}${bonus > 0 ? `\nPhysical build bonus: +${Math.round(bonus * 100)}%` : ""}`
+  },
+  holdSwitchBody: { ja: (cost, cash) => `切り替え時には7日かかり、ラインを変更するのに${cost}E かかります(会社の資金 ${cash} E)。切り替え中は生産が止まります。`, en: (cost, cash) => `Switching takes 7 days and costs ${cost} E (company funds ${cash} E). Production stops while switching.` },
+  holdConfirmSwitch: { ja: (item) => `${item} に切り替える`, en: (item) => `Switch to ${item}` },
+  holdOnlyOwner: { ja: "§7投資や設定ができるのは社長だけです。", en: "§7Only the president can invest or change settings." },
+  holdStarted: { ja: (name) => `§a${name}の権利を取りました。骨ブロックで座標を決めて、台座を建ててください(3日後に完成)。`, en: (name) => `§aAcquired the right to the ${name}. Fix the spot with a bone block to lay the base (done in 3 days).` },
+  holdNoFunds: { ja: (need) => `§c資金が足りません(${need} E 必要)。`, en: (need) => `§cNot enough funds (${need} E needed).` },
+  holdExists: { ja: "§cその施設はすでにあります。", en: "§cThat facility already exists." },
+  holdReserved: { ja: (n) => `§a在庫から資材を ${n} 個確保しました。`, en: (n) => `§aReserved ${n} materials from stock.` },
+  holdReservedNone: { ja: "§e確保できる在庫がありません。", en: "§eNo stock available to reserve." },
+  holdBought: { ja: (n, e) => `§a取引所で ${n} 個を ${e} E で買い、確保しました。`, en: (n, e) => `§aBought ${n} items for ${e} E and reserved them.` },
+  holdBoughtNone: { ja: "§e取引所で買えませんでした(出品がない、または資金が足りません)。", en: "§eCould not buy (no listings or not enough funds)." },
+  holdCancelled: { ja: (e) => `§e建設を中止しました。資金 ${e} E が戻りました。`, en: (e) => `§eConstruction cancelled. ${e} E returned.` },
+  holdLineSet: { ja: (item, day) => `§a${item} のラインを設定しました。${day}日目から稼働します。`, en: (item, day) => `§aLine set to ${item}. It starts on day ${day}.` },
+  holdLineFail: { ja: "§cラインを設定できませんでした。", en: "§cCould not set the line." },
+  holdMatNone: { ja: "資材は揃っています。", en: "All materials are in." },
+  holdMatMissing: { ja: (lines) => `不足:\n${lines}`, en: (lines) => `Missing:\n${lines}` },
   corePeopleTitle: { ja: "人員管理", en: "Personnel" },
   corePeopleVillageBody: {
     ja: (xz, y, total, adults, babies) => `範囲: コアブロックから 水平±${xz} / 高さ±${y} ブロック\n村人: ${total}人(大人 ${adults} / 子供 ${babies})`,
@@ -1317,14 +1365,27 @@ export const STR = {
   coreCompanyOnly: { ja: "§7この機能は会社だけが使えます。", en: "§7Only companies can use this." },
   coreStockTitle: { ja: "在庫管理", en: "Inventory" },
   coreStockBody: {
-    ja: (lines, keep, valueE) => `${lines}\n\n在庫の時価: 約 ${valueE} E\n§7自社の施設(農場・鉱山・工場)に派遣された村人の産出が、ここに溜まります。週の締めに、1品目あたり ${keep} 個を超えた分が、その時の売値で換金されて会社の口座へ入ります。`,
-    en: (lines, keep, valueE) => `${lines}\n\nStock value: about ${valueE} E\n§7Output from villagers dispatched to your facilities (farm, mine, factory) accumulates here. At each weekly close, whatever exceeds ${keep} per item is sold at the current price into the company account.`
+    ja: (lines, valueE, keeps) => `${lines}\n\n在庫の時価: 約 ${valueE} E\n§7自社の施設に派遣された村人の産出などが、ここに溜まります。在庫の上限はありません。\n§l売却の保持数§r(これを超えた分を、週の締めに取引所へ出品します。未設定の品は売りません)\n${keeps}`,
+    en: (lines, valueE, keeps) => `${lines}\n\nStock value: about ${valueE} E\n§7Output from villagers dispatched to your facilities and more accumulates here. There is no stock cap.\n§lKeep counts§r (anything above is listed on the Exchange at each weekly close; items without a setting are never sold)\n${keeps}`
   },
+  coreStockReserved: { ja: (n) => `(うち施設に確保 ${n})`, en: (n) => ` (${n} reserved for facilities)` },
+  coreStockBtnKeep: { ja: "保持数を設定する", en: "Set keep counts" },
+  coreStockBtnSell: { ja: "いますぐ取引所へ出品する", en: "List on the Exchange now" },
+  coreStockKeepTitle: { ja: "保持数の設定", en: "Keep count" },
+  coreStockSellTitle: { ja: "取引所へ出品", en: "List on the Exchange" },
+  coreStockItem: { ja: "品目", en: "Item" },
+  coreStockKeepField: { ja: "保持数(空欄で設定を解除=売らない)", en: "Keep count (blank = never sell)" },
+  coreStockSellField: { ja: "出品する個数", en: "Quantity to list" },
+  coreStockBadNumber: { ja: "§c数が正しくありません。", en: "§cInvalid number." },
+  coreStockKeepSet: { ja: (item, n) => `§a${item} の保持数を ${n} 個にしました。`, en: (item, n) => `§aKeep count for ${item} set to ${n}.` },
+  coreStockKeepCleared: { ja: (item) => `§a${item} の保持数の設定を解除しました。`, en: (item) => `§aKeep count for ${item} cleared.` },
+  coreStockSellDone: { ja: (item, n) => `§a${item} を ${n} 個、取引所へ出品しました。`, en: (item, n) => `§aListed ${n} x ${item} on the Exchange.` },
+  coreStockSellFail: { ja: "§c出品できませんでした(取引リストに無い品、出品枠が満杯、または出品が停止中です)。在庫はそのままです。", en: "§cCould not list it (not tradable, listings full, or listing is off). Stock is unchanged." },
   coreStockEmpty: { ja: "在庫はありません。", en: "No stock." },
   coreContractsTitle: { ja: "契約管理", en: "Contracts" },
   coreContractsBody: {
-    ja: (ongoing, log) => `§l進行中の派遣§r\n${ongoing}\n\n§l最近の結果§r\n${log}\n\n§7会社は、農場・鉱山・工場の3つの仮想施設を持っています。オーナーズクラブの派遣先に、会社の施設が並びます。`,
-    en: (ongoing, log) => `§lDispatches in progress§r\n${ongoing}\n\n§lRecent results§r\n${log}\n\n§7A company has three virtual facilities: a farm, a mine and a factory. They appear as dispatch destinations in the Owners Club.`
+    ja: (ongoing, log) => `§l進行中の派遣§r\n${ongoing}\n\n§l最近の結果§r\n${log}\n\n§7会社が建てた保有施設(汎用倉庫・グリーンハウス・木工所・鉱山・港)は、生産ラインを選ぶと、オーナーズクラブの派遣先に並びます。`,
+    en: (ongoing, log) => `§lDispatches in progress§r\n${ongoing}\n\n§lRecent results§r\n${log}\n\n§7Holdings a company has built (warehouse, greenhouse, woodshop, mine, port) appear as Owners Club dispatch destinations once a production line is chosen.`
   },
   coreContractsNone: { ja: "なし", en: "None" },
   coreStockBodyVillage: {
@@ -1394,6 +1455,47 @@ export const STR = {
     ja: (active) => `資格が必要な求人${active > 0 ? `  [受注中 ${active}]` : ""}\nネザー・水中・エンド`,
     en: (active) => `Licensed Jobs${active > 0 ? `  [Active ${active}]` : ""}\nNether, Underwater, End`
   },
+  laborStaffBtnTrade: {
+    ja: (active, n) => `職能ライセンスの求人${active > 0 ? `  [受注中 ${active}]` : ""}\n持っているライセンス ${n}件・報酬アップ`,
+    en: (active, n) => `Trade License Jobs${active > 0 ? `  [Active ${active}]` : ""}\n${n} license(s), boosted pay`
+  },
+  laborBoardTitleTrade: { ja: "職能ライセンスの求人", en: "Trade License Jobs" },
+  laborBtnLicenseCenter: { ja: "ライセンスセンター\n職能ライセンスの試験", en: "License Center\nTrade license exams" },
+  tradeCenterTitle: { ja: "ライセンスセンター", en: "License Center" },
+  tradeCenterBody: {
+    ja: (n, total, need, size) => `HRMHRM Partners HLD の職能ライセンスです。職業を選んで試験(${size}問)を受け、${need}問以上正解すると取得できます。\n取得すると、その職業の専用クエストが毎日出て、報酬が上がります。\n試験は、同じ職業につき1日1回まで。\n\n取得済み ${n} / ${total}`,
+    en: (n, total, need, size) => `Trade licenses by HRMHRM Partners HLD. Pick a trade and take the exam (${size} questions). Answer ${need} or more correctly to earn the license.\nA license unlocks that trade's own daily quest with boosted pay.\nOne attempt per trade per day.\n\nOwned ${n} / ${total}`
+  },
+  tradeCenterLine: {
+    ja: (name, owned) => `${owned ? "§a✔§r " : ""}${name}`,
+    en: (name, owned) => `${owned ? "§a✔§r " : ""}${name}`
+  },
+  tradeDetailBody: {
+    ja: (name, desc, state, need, size, mult, jobs) => `§l${name}§r\n${desc}\n\n状態: ${state}\n試験: ${size}問中 ${need}問以上で合格\n専用クエスト: ${jobs}\n報酬: ふつうの求人の約 ${mult} 倍`,
+    en: (name, desc, state, need, size, mult, jobs) => `§l${name}§r\n${desc}\n\nStatus: ${state}\nExam: pass with ${need} of ${size}\nQuests: ${jobs}\nPay: about x${mult} of ordinary jobs`
+  },
+  tradeStateOwned: { ja: "§a取得済み§r", en: "§aOwned§r" },
+  tradeStateNone: { ja: "未取得", en: "Not yet" },
+  tradeStateToday: { ja: "§e今日はもう受けました(明日また)§r", en: "§eAlready tried today (try again tomorrow)§r" },
+  tradeBtnExam: { ja: "試験を受ける", en: "Take the exam" },
+  tradeExamTitle: { ja: (name) => `${name} の試験`, en: (name) => `${name} exam` },
+  tradeExamPick: { ja: "選んでください", en: "Choose" },
+  tradeExamNote: {
+    ja: (need, size) => `${size}問中 ${need}問以上で合格です。答えを選んで、送信してください。`,
+    en: (need, size) => `Pass with ${need} of ${size}. Choose your answers, then submit.`
+  },
+  tradeResultPass: {
+    ja: (name, score, total) => `§a合格です!§r ${name} のライセンスを取得しました(${score}/${total})。\n専用クエストが、職能ライセンスの求人に出るようになります。`,
+    en: (name, score, total) => `§aPassed!§r You earned the ${name} license (${score}/${total}).\nIts quests now appear under Trade License Jobs.`
+  },
+  tradeResultFail: {
+    ja: (name, score, total, need) => `§c不合格§r ${name}: ${score}/${total}(あと${need - score}問で合格)。\n明日、もう一度受けられます。`,
+    en: (name, score, total, need) => `§cNot passed§r ${name}: ${score}/${total} (${need - score} more needed).\nYou can try again tomorrow.`
+  },
+  tradeMissedLine: { ja: (n, q) => `${n}. ${q}`, en: (n, q) => `${n}. ${q}` },
+  tradeMissedHead: { ja: "まちがえた問題:", en: "Missed questions:" },
+  tradeAlreadyToday: { ja: "§e今日はもう受けています。明日また受けられます。§r", en: "§eAlready tried today. Try again tomorrow.§r" },
+  tradeAlreadyOwned: { ja: "§aこのライセンスは取得済みです。§r", en: "§aYou already hold this license.§r" },
   laborStaffBtnVillage: { ja: "村からのクエスト\n村の依頼の掲示板", en: "Village Quests\nRequests from villages" },
   laborStaffBtnCompany: { ja: "会社からのクエスト\n会社の依頼の掲示板", en: "Company Quests\nRequests from companies" },
   laborBoardTitleUnqualified: { ja: "資格なしの求人", en: "Open Jobs (no license)" },
@@ -1514,6 +1616,16 @@ export const STR = {
     ja: "最後のステップです。会社を建てましょう。\n\n1. 輝くイカスミを1個用意します。\n2. ロードストーンを置いて、イカスミを持って触ります。\n3. 会社名(10文字まで)を決めて、登記します(登録料は残高から引かれます)。\n\n登記できたら、ここへ戻って報告してください。導入クエストはこれで終わりです。",
     en: "The last step: found a company.\n\n1. Get one glow ink sac.\n2. Place a lodestone and use the sac on it.\n3. Choose a company name (up to 10 characters) and register it (the fee is taken from your balance).\n\nOnce it is registered, come back here and report. That finishes the introductory quests."
   },
+  laborStaffBtnBonus: { ja: (title) => `§a★ ${title}`, en: (title) => `§a★ ${title}` },
+  bonusClaimBtn: { ja: "始める(受け取る)", en: "Start (receive)" },
+  bonusBeeBody: {
+    ja: "養蜂家のライセンスをお持ちですね。ハチミツとハニカムの出荷を、自分でも始めてみましょう。\n\n1. ミツバチのスポーンエッグでハチを出します。\n2. 花が近くにある所に、巣箱(または養蜂箱)を置きます。\n3. 蜂の巣が満タンになったら、ビンやハサミでハチミツ・ハニカムを集めます。\n4. 集めた品は、取引所に出品するか、掲示板の養蜂家の依頼で納品できます。\n\n※ハチは大切に。巣を壊すと怒ります。",
+    en: "You hold a Beekeeper license. Let's start producing honey and honeycomb yourself.\n\n1. Use the bee spawn eggs to get your bees.\n2. Place a beehive or bee nest near flowers.\n3. When it is full, collect honey and honeycomb with a bottle or shears.\n4. List the goods on the Exchange, or deliver them to Beekeeper requests on the board.\n\nBe kind to the bees: breaking the hive makes them angry."
+  },
+  bonusDairyBody: {
+    ja: "酪農のライセンスをお持ちですね。牛・豚・ニワトリを育てて、出荷を始めてみましょう。\n\n1. スポーンエッグで、牛・豚・ニワトリを出します。\n2. 柵で囲った牧場を作り、えさ(小麦・ニンジン・種)をあげて増やします。\n3. 卵・豚肉・牛肉が集まったら、取引所に出品するか、掲示板の酪農の依頼で納品できます。",
+    en: "You hold a Dairy & Livestock license. Let's raise cows, pigs and chickens and start shipping.\n\n1. Use the spawn eggs to get your animals.\n2. Build a fenced pasture and breed them with feed (wheat, carrots, seeds).\n3. List the eggs, pork and beef on the Exchange, or deliver them to Dairy requests on the board."
+  },
   tutorialRewardLine: { ja: (list) => `§b報酬: ${list}§r`, en: (list) => `§bReward: ${list}§r` },
   tutorialRewardGot: { ja: (list) => `§b報酬を受け取りました: ${list}`, en: (list) => `§bReward received: ${list}` },
   tutorialNotYetGeneric: { ja: "§cまだ確認できません。やることを済ませてから報告してください。", en: "§cNot confirmed yet. Finish the task, then report." },
@@ -1549,7 +1661,15 @@ export const STR = {
   exBtnBargain: { ja: "本日のオススメコーナー", en: "Today's Picks" },
   exBtnCustomer: { ja: "カスタマーサービス", en: "Customer Service" },
   exBtnLegal: { ja: "リーガルサービス", en: "Legal Service" },
-  exCustomerBody: { ja: "プライム会員とカードの設定です。", en: "Prime membership and card settings." },
+  exCustomerBody: { ja: "プライム会員・カード・表示の設定です。", en: "Prime membership, card and display settings." },
+  exBtnDisplay: { ja: "表示設定 (個人)", en: "Display Settings (personal)" },
+  dsTitle: { ja: "表示設定", en: "Display Settings" },
+  dsBody: { ja: "あなた個人の設定です。サーバーの相場設定は変わりません。", en: "Personal settings only. Server market settings are unchanged." },
+  dsHint: { ja: "視線ガイド (青字のヒント)", en: "Look-at hints (blue text)" },
+  dsProgress: { ja: "建築・整地の進捗バー", en: "Build / grading progress bar" },
+  dsGuide: { ja: "チャットの使い方案内 ([BMH] 骨ブロックの案内など)", en: "Chat usage guide ([BMH] bone-block tips etc.)" },
+  dsRot: { ja: "腐敗の通知", en: "Spoilage notices" },
+  dsSaved: { ja: "表示設定を保存しました", en: "Display settings saved" },
   exBtnPrime: { ja: "プライム会員", en: "Prime Membership" },
   exBtnCard: { ja: "カード管理", en: "Card Management" },
   exCatTitle: { ja: "物品別リスト", en: "Browse by Item" },
@@ -1565,6 +1685,11 @@ export const STR = {
   exBtnListThis: { ja: "出品する(出荷一覧へ)", en: "Sell (go to Outgoing)" },
   exItemLineMarket: { ja: (name, price, count) => `${name}\n§0相場 ${price}E${count > 0 ? ` / 出品 ${count}件` : ""}§r`, en: (name, price, count) => `${name}\n§0Market ${price}E${count > 0 ? ` / ${count} listings` : ""}§r` },
   exOfferLineMarket: { ja: (price, lot) => `相場(システム): ${price}E × 無制限${lot > 1 ? `(${lot}個単位)` : ""}`, en: (price, lot) => `Market (system): ${price}E x unlimited${lot > 1 ? ` (lots of ${lot})` : ""}` },
+  exBtnReturnShulker: { ja: "専用シュルカーへ戻す", en: "Return to private shulker" },
+  exPoolItemBodyNoMarket: { ja: (name, have) => `${name}\nプールにある数: ${have}個\n§7いまは相場がなく、売るには出品します。専用シュルカーへ戻すこともできます。`, en: (name, have) => `${name}\nIn pool: ${have}\n§7There is no market price for this item right now; list it to sell. You can also return it to your private shulker.` },
+  exReturnDone: { ja: (name, n) => `§a${name} を ${n} 個、専用シュルカーへ戻しました。`, en: (name, n) => `§aReturned ${n} x ${name} to your private shulker.` },
+  exReturnPartial: { ja: (n) => `§e${n} 個は専用シュルカーに入りきらず、プールに残っています。`, en: (n) => `§e${n} did not fit in your private shulker and stayed in the pool.` },
+  exReturnNotInPool: { ja: "§cプールにその数がありません。", en: "§cThe pool does not hold that many." },
   exBtnSellMarket: { ja: "相場で売る(プールの品)", en: "Sell at Market (from pool)" },
   exBtnListThis2: { ja: "出品する", en: "List for Sale" },
   exPoolItemBody: { ja: (name, n, price) => `${name} × ${n}(プール)\n相場 ${price}E`, en: (name, n, price) => `${name} x ${n} (pool)\nMarket ${price}E` },
@@ -1574,8 +1699,36 @@ export const STR = {
   exSellMarketDone: { ja: (name, qty, price, total) => `§b${name} × ${qty} を相場で売りました。(${price}E × ${qty} = +${total}E)`, en: (name, qty, price, total) => `§bSold ${name} x ${qty} at market. (${price}E x ${qty} = +${total}E)` },
   exSellMarketFailed: { ja: "§c相場で売れませんでした。", en: "§cCould not sell at market." },
   exBtnFresh: { ja: "生鮮市場(GLB建て)", en: "Fresh Market (GLB)" },
-  exCatIntangible: { ja: "無形資産 (準備中)", en: "Intangible Assets (coming soon)" },
-  exIntangibleMsg: { ja: "§e無形資産は準備中です。", en: "§eIntangible assets are coming soon." },
+  // ギフトカード(取引所の無形販売所)
+  gcTitle: { ja: "無形販売所: ギフトカード", en: "Intangibles: Gift Cards" },
+  gcBody: {
+    ja: (honey) => `ほかのワールドへハニカムを送るためのカード。ハニカムを払ってカードを発行し、カードの文字列を相手のワールドで引き換える。\n1枚のカードは、1つのワールドで1回だけ使える。発行したこのワールドでは使えない。\nカードの文字列は、他人に見せないこと(分かれば誰でも使える)。\n\nいまのハニカム: ${honey}`,
+    en: (honey) => `A card for sending Honeycomb to another world. Pay Honeycomb to issue a card, then redeem its text in the other world.\nOne card works once per world, and not in the world that issued it.\nDo not show the card text to anyone (whoever knows it can use it).\n\nYour Honeycomb: ${honey}`
+  },
+  gcBtnBuy: { ja: "ギフトカードを買う(発行)", en: "Buy a gift card (issue)" },
+  gcBtnRedeem: { ja: "ギフトカードを使う(引き換え)", en: "Use a gift card (redeem)" },
+  gcBuyTitle: { ja: "ギフトカードを買う", en: "Buy a gift card" },
+  gcBuyLabel: { ja: (have) => `金額(ハニカム。いま ${have})`, en: (have) => `Amount (Honeycomb; you have ${have})` },
+  gcBuyShort: { ja: "§cハニカムが足りません。", en: "§cNot enough Honeycomb." },
+  gcBuyBad: { ja: (max) => `§c金額は 1〜${max} の整数で入れてください。`, en: (max) => `§cEnter a whole number from 1 to ${max}.` },
+  gcBuyDone: { ja: (n) => `§a${n} ハニカムのギフトカードを発行しました。次の画面の文字列を、控えてください。`, en: (n) => `§aIssued a ${n} Honeycomb gift card. Copy the text on the next screen.` },
+  gcCardTitle: { ja: "ギフトカード", en: "Gift card" },
+  gcCardLabel: { ja: (pretty) => `カードの文字列(コピーするか、書き写して、相手のワールドで引き換える)\n書き写す時の見た目: ${pretty}`, en: (pretty) => `Card text (copy it, or write it down, and redeem it in the other world)\nTo write down: ${pretty}` },
+  gcBtnHistory: { ja: "発行したカードを見る", en: "My issued cards" },
+  gcHistoryTitle: { ja: "発行したカード", en: "Issued cards" },
+  gcHistoryBody: { ja: "新しい順に20枚まで。カードは、相手のワールドで1回だけ使えます。人に見せないでください。", en: "Latest 20, newest first. Each card works once in another world. Do not show it to anyone." },
+  gcHistoryNone: { ja: "まだ発行していません。", en: "None issued yet." },
+  gcHistoryLine: { ja: (day, card) => `§7${day}日目§r  ${card}`, en: (day, card) => `§7Day ${day}§r  ${card}` },
+  gcRedeemTitle: { ja: "ギフトカードを使う", en: "Use a gift card" },
+  gcRedeemLabel: { ja: "カードの文字列", en: "Card text" },
+  gcRedeemDone: { ja: (n, name) => `§a${n} ハニカムを受け取りました(${name} さんのカード)。`, en: (n, name) => `§aReceived ${n} Honeycomb (card from ${name}).` },
+  gcRedeemUsed: { ja: "§eこのカードは、このワールドでは使用済みです。", en: "§eThis card has already been used in this world." },
+  gcRedeemOff: { ja: "§eこのワールドでは、ギフトカードの引き換えを受け付けていません。", en: "§eThis world does not accept gift card redemption." },
+  gcRedeemInvalid: { ja: (left) => `§cカードの番号が合いません。書き写しを確かめてください。(あと${left}回までは続けて試せます)`, en: (left) => `§cThe card number does not match. Check what you copied. (${left} more tries before a lock)` },
+  gcRedeemInvalidLock: { ja: "§c番号が合わない入力が続いたため、しばらく引き換えを止めます。", en: "§cToo many mismatched numbers. Redemption is paused for a while." },
+  gcRedeemLocked: { ja: (min) => `§e引き換えは、あと約${min}分お待ちください。`, en: (min) => `§eRedemption is paused. Try again in about ${min} min.` },
+  gcRedeemBad: { ja: "§cカードの文字列を読めませんでした。(名前#9桁の番号:金額)", en: "§cCould not read the card text. (name#9-digit-number:amount)" },
+  exCatIntangible: { ja: "無形販売所 (ギフトカード)", en: "Intangibles (Gift Cards)" },
   exItemLine: { ja: (name, price, qty, count) => `${name}\n§0最安 ${price}E (在庫 ${qty} / 出品 ${count}件)§r`, en: (name, price, qty, count) => `${name}\n§0From ${price}E (${qty} in stock / ${count} listings)§r` },
   exNoItems: { ja: "出品中の品がありません。", en: "Nothing is listed here." },
   exRareGearBtn: { ja: "防具・本などの直接販売(HRMHRM)", en: "Gear & Books (HRMHRM direct)" },

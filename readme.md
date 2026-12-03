@@ -13,7 +13,7 @@ Bee My Honey is an economic simulation add-on for Minecraft Bedrock Edition. Usi
 | Channel | Version | Notes |
 |---|---|---|
 | Stable | **0.4.5** | Recommended for regular worlds. Includes the 0.4.x features: bulk commodity trading, the Paws & Blackpots energy shop, the Fresh Market and food freshness (0.4.0-0.4.2), and loan management, account history, the daily quest board and dispatch to facilities (0.4.5). |
-| Latest | **0.6.10** | Everything in 0.4.5, plus the 0.5.x features: villages and companies (corporate template, 0.5.1-0.5.2), village and company requests with weekly processing and factory processing (0.5.2), and bilingual names, loan requests between players, villages and companies, and money transfers (0.5.3), and villages and companies feeding inflation through a separate term, with villages shipping only unconsumed raw materials (0.5.4), and private shulkers (0.5.5), and the Exchange menu replacing Mail Order, with the iron-block spot trade and Fresh Market folded into it (0.5.7-0.5.9), with market rates, search and per-wood boats (0.5.9), and villages and companies shipping through the Exchange (0.5.11), and NPC companies built on the stock-market companies, with a new price order (0.5.12), and villages that detect job blocks and make goods by hand (0.5.13), and HRMHRM buying what its standing stock lacks on the Exchange (0.5.14), and potions and enchanted books on the Exchange with a fifth NPC company, Witcha-Cola (0.6.0), and unified item names with automatic handling of other add-ons' items (0.6.1), and add-on items auto-listed from the pool with 7-day price movement (0.6.2), and auto-listing of vanilla items missing from the trade list (0.6.3), and onboarding up to founding a company with item rewards (0.6.4), perishable food on the Exchange and a village-specific menu with barter (0.6.5), and a fix for job-block detection, the Queen's Calendar with anniversaries, and village carry/urgent events (0.6.6), and six village regions with specialty goods (0.6.7), and a calendar view and village-to-village trade (0.6.9). Features that first appear in 0.4.x are marked **[0.4]** below, and those that first appear in 0.5.x are marked **[0.5]**. |
+| Latest | **0.7.0** | Everything in 0.4.5, plus the 0.5.x features: villages and companies (corporate template, 0.5.1-0.5.2), village and company requests with weekly processing and factory processing (0.5.2), and bilingual names, loan requests between players, villages and companies, and money transfers (0.5.3), and villages and companies feeding inflation through a separate term, with villages shipping only unconsumed raw materials (0.5.4), and private shulkers (0.5.5), and the Exchange menu replacing Mail Order, with the iron-block spot trade and Fresh Market folded into it (0.5.7-0.5.9), with market rates, search and per-wood boats (0.5.9), and villages and companies shipping through the Exchange (0.5.11), and NPC companies built on the stock-market companies, with a new price order (0.5.12), and villages that detect job blocks and make goods by hand (0.5.13), and HRMHRM buying what its standing stock lacks on the Exchange (0.5.14), and potions and enchanted books on the Exchange with a fifth NPC company, Witcha-Cola (0.6.0), and unified item names with automatic handling of other add-ons' items (0.6.1), and add-on items auto-listed from the pool with 7-day price movement (0.6.2), and auto-listing of vanilla items missing from the trade list (0.6.3), and onboarding up to founding a company with item rewards (0.6.4), perishable food on the Exchange and a village-specific menu with barter (0.6.5), and a fix for job-block detection, the Queen's Calendar with anniversaries, and village carry/urgent events (0.6.6), and six village regions with specialty goods (0.6.7), and a calendar view and village-to-village trade (0.6.9). Features that first appear in 0.4.x are marked **[0.4]** below, and those that first appear in 0.5.x are marked **[0.5]**. |
 
 See [CHANGELOG.md](/CHANGELOG.md) for the full history.
 
@@ -35,7 +35,7 @@ Hold a regular Book (`minecraft:book`) in your main hand unless noted otherwise,
 
 | Service | Block | Notes |
 |---|---|---|
-| Bee Exchange (main menu) | Beehive | Bank, Forex, Stocks, Futures, Cold Wallet, Language |
+| Bee Exchange (main menu) | Beehive | Bank, Forex, Stocks, Futures, Language (gift cards are in the Exchange, under Intangibles) |
 | Bee trading (Honeycomb window) | Bee Nest | Trade with the bees |
 | Physical assets (Golem) | Iron Block + Flower Pot | Diamond, gold, lapis, and more (see below) |
 | Animal trading: Apple (APL) | Hay Bale + Flower Pot | Horse and Cat window. **[0.4]** also opens Paws & Blackpots |
@@ -153,14 +153,15 @@ Use a Lectern with a Book.
 - **Staff Service:** four quests are posted each day, the same for everyone (one per category; licensed categories are locked until you hold the license). Claim a quest, then select it again to deliver it by container or abandon it. A claim lasts until the end of the week, and you can hold 2 at a time by default. New players get a one-off "first part-time job" that gives a shulker box. **[0.4]**
 - **Licenses:** Nether / Underwater / End licenses are earned by actually placing or breaking the relevant blocks in those places.
 - **Consultant Service:** lease villagers.
-- **Owners' Club:** register villagers as resumes and dispatch them to a facility (Farm / Mine / Factory; HRMHRM operates all three, and each company has its own virtual set **[0.5]**). The output is fixed when you sign the contract and is delivered to the facility's stock when you collect. A villager retires automatically after 3 years (1095 days) of total dispatch. 128 registered villagers maximum; accident risk rises above 100. **[0.4]**
+- **Trade licenses:** HRMHRM → License Center. Take a 10-question exam for one of 15 trades (beekeeper, farmer, armorer, ...); 8 correct earns the license, which adds that trade's own daily quest with boosted pay.
+- **Owners' Club:** register villagers as resumes and dispatch them to a facility (HRMHRM's Farm / Mine / Factory, plus the holdings a company has built: General Warehouse / Greenhouse / Woodshop / Mine / Port **[0.7.5]**. A holding becomes a destination once its production line is chosen, and dispatched output is that line's item). The output is fixed when you sign the contract and is delivered to the facility's stock when you collect. A villager retires automatically after 3 years (1095 days) of total dispatch. 128 registered villagers maximum; accident risk rises above 100. **[0.4]**
 - HRMHRM converts the stock above a set level into cash every week.
 
 ### 13b. Villages & Companies **[0.5]**
 Hold a Glow Ink Sac and interact with a **Bell** to register a **village** (free) or a **Lodestone** to register a **company** (registration fee about 1,000,000 E, paid to HRMHRM; one company per player). Registered blocks are locked (they cannot be broken or blown up). Interact with the block for the management menu: Personnel / Accounting / Facilities / Inventory / Contracts / Management. A company is dissolved by liquidation (the bank buys its assets); a village is deregistered after weeks with no residents, and a company whose president has been away for a long time is dissolved automatically.
 - **Staff Service -> Village Quests:** every day each village asks every player for 3 items (amounts depend on the village's population). Pick a village, choose an item and a quantity, then put the goods in a chest near the lectern and deliver. The village pays from its own funds, so it can only accept what it can afford. Items and amounts differ per player and per day.
 - **Staff Service -> Company Quests:** companies post requests for raw materials they are short of (raw gold, diamonds, string).
-- Villages process delivered goods weekly (bread, cooked meat, ingots, logs) and sell them below market. Companies own virtual Farm / Mine / Factory facilities (shown as dispatch destinations); a Factory only processes materials that are in stock.
+- Villages process delivered goods weekly (bread, cooked meat, ingots, logs) and sell them below market. HRMHRM's Factory only processes materials that are in stock.
 - Real-area facilities ("Facilities" button) come in a later update.
 
 #### Private shulker **[0.5]**
@@ -173,15 +174,13 @@ Hold a Glow Ink Sac and interact with a **Bell** to register a **village** (free
 - Bank > "Send Money" sends emeralds to online players (2% fee on top, paid by the sender; 2,000 E (base) per day).
 - You can borrow up to half your net assets and lend up to half your assets per loan. Villages and companies sell their stockpiled goods first and only request the remainder. Repaying a player-to-player loan does not raise your credit score. Transfers carry a 2% fee and a daily cap.
 
-### 14. Cold Wallet (Offline Story Codes)
-Encodes account Honeycomb into a story code of twenty keywords across five sentences. Codes can be shared on message boards, on notes, or imported into other worlds.
+### 14. Gift Cards (Between Worlds)
+The Exchange has an "Intangibles (Gift Cards)" counter that replaced the old Cold Wallet. Pay Honeycomb to issue a card, then redeem its text in another world.
 
-- **Wallet creation:** set a personal secret word to derive a public key (PK-XXXXXX).
-- **Export:** withdraw Honeycomb into a code, in one of two themes ("Bees & Nature" or "Ores & Earth").
-- **Clipboard support:** the result appears in a text field you can select and copy on any platform.
-- **Last code:** review the last issued code any time from the wallet menu.
-- **Import:** paste a code to redeem it. The parser ignores punctuation and filler words.
-- **Security:** monotonic nonce tracking prevents replays, and a public-key-bound checksum signature is verified. The secret used for signing is generated per world; carrying a wallet into another world is an operator-only option.
+- **Card text:** `name#123456789:5000` (the issuer's name, a 9-digit number and the amount in Honeycomb). There is no separate security code, so do not show the text to anyone: whoever knows it can use it. The 9-digit number carries a check value, so made-up text is rejected, and repeated mismatches lock redemption for a while. (The check key lives inside the pack, so this is a light safeguard, not strong security.)
+- **Issue:** pick an amount; that much Honeycomb leaves your account. The text appears in a field you can copy.
+- **Redeem:** paste the text; the Honeycomb is added to your account. One card works once per world, and not in the world that issued it.
+- **Policy:** `gift_card_redeem` (1/0) lets a world refuse redemption.
 
 ### 15. Wandering Trader
 White Wool + Flower Pot summons a Wandering Trader that is tethered to the spot (slowness applied and pulled back if it wanders off).
@@ -208,7 +207,7 @@ Full bilingual support for English and Japanese.
 ## Credits & Specifications
 
 - Add-on Name: Bee My Honey
-- Version: 0.6.10 (stable: 0.4.5)
+- Version: 0.7.0 (stable: 0.4.5)
 - Author: Melnus
 - Target Platform: Minecraft Bedrock Edition (Script API supported environments)
 

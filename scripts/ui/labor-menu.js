@@ -25,18 +25,23 @@ import {
   setPlayerSkills,
   registerNearbyVillagerAsEmployee,
   dispatchEmployee,
+  dispatchBatch,
+  collectAllReady,
+  countReady,
   collectDispatch,
   getActiveConsultantContract,
   startConsultantContract,
   completeConsultantContract,
   reportConsultantLoss
 } from "../economy/labor.js";
+import { getTradeBoard, findTradeListing, ownedTradeKeys } from "../economy/trade-license.js";
+import { openLicenseCenter } from "./trade-license-menu.js";
 import { getBoard, getClaims, getClaim, getClaimedBy, claimQuest, claimVillageQuest, releaseQuest, deliverQuest, getMaxActiveQuests } from "../economy/quest-board.js";
 import { getVillageBoard, maxOrderQty, getCoreFunds } from "../economy/village-demand.js";
 import { loadCore } from "../economy/core-registry.js";
 import { promptQuantity } from "./shared.js";
-import { TUTORIAL_STEPS, isTutorialActive, getTutorialProgress, getCurrentTutorialStep, completeTutorialStep } from "../economy/tutorial-chain.js";
-import { FACILITY_GENRES, GENRE_NAMES, listFacilities, getFacility } from "../economy/facility.js";
+import { BONUS_QUESTS, availableBonusQuests, claimBonusQuest, TUTORIAL_STEPS, isTutorialActive, getTutorialProgress, getCurrentTutorialStep, completeTutorialStep } from "../economy/tutorial-chain.js";
+import { FACILITY_GENRES, GENRE_NAMES, listFacilities, getFacility, isPayOnly } from "../economy/facility.js";
 import { getPolicyParam } from "../economy/policy.js";
 
 
@@ -58,13 +63,15 @@ export function openLaborMenu(player, lecternLocation) {
     .button(t(lang, STR.laborBtnStaff))
     .button(t(lang, STR.laborBtnConsultant))
     .button(t(lang, STR.laborBtnOwnersClub))
+    .button(t(lang, STR.laborBtnLicenseCenter))
     .button(t(lang, STR.back));
 
   form.show(player).then((res) => {
-    if (res.canceled || res.selection === 3) return;
+    if (res.canceled || res.selection === 4) return;
     if (res.selection === 0) return openStaffMenu(player, lecternLocation);
     if (res.selection === 1) return openConsultantMenu(player, lecternLocation);
     if (res.selection === 2) return openOwnersClubMenu(player, lecternLocation);
+    if (res.selection === 3) return openLicenseCenter(player, () => openLaborMenu(player, lecternLocation));
   }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
 }
 
@@ -72,7 +79,9 @@ export function openLaborMenu(player, lecternLocation) {
 // 一段目: 導入クエスト(チェーン。終わると消える) / 資格なしの求人 / 資格が必要な求人 / 村からのクエスト / 会社からのクエスト。
 // 欄ごとに別の掲示板へ進む。受注中のクエストは、そのカテゴリの掲示板の先頭に固定表示される(掲示が入れ替わっても選べる)。
 const BOARD_GROUPS = { unqualified: ["unqualified"], licensed: ["nether", "underwater", "end"] };
-const BOARD_TITLES = { unqualified: "laborBoardTitleUnqualified", licensed: "laborBoardTitleLicensed", village: "laborBoardTitleVillage", company: "laborBoardTitleCompany" };
+// 職能ライセンスの求人は、持っているライセンスの分だけ(カテゴリは "trade:職業")
+const boardCats = (player, group) => (group === "trade" ? ownedTradeKeys(player).map((k) => "trade:" + k) : BOARD_GROUPS[group]);
+const BOARD_TITLES = { trade: "laborBoardTitleTrade", unqualified: "laborBoardTitleUnqualified", licensed: "laborBoardTitleLicensed", village: "laborBoardTitleVillage", company: "laborBoardTitleCompany" };
 const lastBoard = new Map(); // プレイヤーID → 最後に開いた掲示板(詳細画面から戻る先)
 
 function backToBoard(player, lecternLocation) {
@@ -84,12 +93,14 @@ export function openStaffMenu(player, lecternLocation) {
   const lang = getLang(player);
   lastBoard.delete(player.id);
   const claimed = getClaims(player).filter((c) => c.state === "claimed");
-  const activeIn = (group) => claimed.filter((c) => BOARD_GROUPS[group].includes(c.category)).length;
+  const activeIn = (group) => claimed.filter((c) => boardCats(player, group).includes(c.category)).length;
 
   const rows = [];
   if (isTutorialActive(player)) rows.push({ key: "tutorial", label: t(lang, STR.laborStaffBtnTutorial, getTutorialProgress(player), TUTORIAL_STEPS.length) });
+  for (const q of availableBonusQuests(player)) rows.push({ key: `bonus:${q.id}`, label: t(lang, STR.laborStaffBtnBonus, t(lang, q.title)) });
   rows.push({ key: "unqualified", label: t(lang, STR.laborStaffBtnUnqualified, activeIn("unqualified")) });
   rows.push({ key: "licensed", label: t(lang, STR.laborStaffBtnLicensed, activeIn("licensed")) });
+  if (ownedTradeKeys(player).length > 0) rows.push({ key: "trade", label: t(lang, STR.laborStaffBtnTrade, activeIn("trade"), ownedTradeKeys(player).length) });
   rows.push({ key: "village", label: t(lang, STR.laborStaffBtnVillage) });
   rows.push({ key: "company", label: t(lang, STR.laborStaffBtnCompany) });
 
@@ -101,7 +112,25 @@ export function openStaffMenu(player, lecternLocation) {
     if (res.canceled || res.selection === rows.length) return openLaborMenu(player, lecternLocation);
     const key = rows[res.selection].key;
     if (key === "tutorial") return openTutorialScreen(player, lecternLocation);
+    if (key.startsWith("bonus:")) return openBonusScreen(player, lecternLocation, key.slice(6));
     return openQuestBoard(player, lecternLocation, key);
+  }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
+}
+
+// 続きのクエスト(職能ライセンス): 説明を読んで、受け取る。
+function openBonusScreen(player, lecternLocation, id) {
+  const lang = getLang(player);
+  const q = availableBonusQuests(player).find((x) => x.id === id);
+  if (!q) return openStaffMenu(player, lecternLocation);
+  const form = new ActionFormData().title(t(lang, q.title))
+    .body(`${t(lang, STR[q.bodyKey])}\n\n${t(lang, STR.tutorialRewardLine, q.rewards.map((r) => `${itemLabel(r.id, lang)} ×${r.n}`).join(", "))}`)
+    .button(t(lang, STR.bonusClaimBtn))
+    .button(t(lang, STR.back));
+  form.show(player).then((res) => {
+    if (res.canceled || res.selection === 1) return openStaffMenu(player, lecternLocation);
+    const r = claimBonusQuest(player, id);
+    if (r.ok) player.sendMessage(t(lang, STR.tutorialRewardGot, r.given.map((g) => `${itemLabel(g.id, lang)} ×${g.n}`).join(", ")));
+    return openStaffMenu(player, lecternLocation);
   }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
 }
 
@@ -144,7 +173,7 @@ function openQuestBoard(player, lecternLocation, group) {
   if (group === "village" || group === "company") return openVillageBoard(player, lecternLocation, group);
   const lang = getLang(player);
   lastBoard.set(player.id, group);
-  const cats = BOARD_GROUPS[group];
+  const cats = boardCats(player, group);
   const claims = getClaims(player);
   const claimed = claims.filter((c) => c.state === "claimed" && (!cats || cats.includes(c.category)));
 
@@ -153,7 +182,7 @@ function openQuestBoard(player, lecternLocation, group) {
     entries.push({ questId: c.questId, category: c.category, tag: t(lang, STR.laborBoardTagClaimed), title: c.title, requirement: c.requirement, reward: c.reward, locked: false });
   }
   if (cats) {
-    for (const l of getBoard()) {
+    for (const l of (group === "trade" ? getTradeBoard(player) : getBoard())) {
       if (!cats.includes(l.category) || claimed.some((c) => c.questId === l.id)) continue;
       const done = claims.find((c) => c.questId === l.id && c.state === "completed");
       const locked = !hasQualification(player, l.category);
@@ -209,12 +238,20 @@ function openVillageBoard(player, lecternLocation, kind = "village") {
 }
 
 // 1つの村(会社)の画面: 今日の必要数の一覧。品目ごとに「受注済み / 必要数」と「いま受けられる数」を出す。
+// 村の倉庫の「クエスト」看板から開く入口(書見台を通らない)。今日の依頼がなければ、その旨を伝える。
+export function openVillageQuests(player, coreId) {
+  const lang = getLang(player);
+  const board = getVillageBoard(player, undefined, "village").find((v) => v.core.id === coreId);
+  if (!board) { player.sendMessage(t(lang, STR.villageSignNone)); return; }
+  openVillageScreen(player, coreId, null, "village");
+}
+
 function openVillageScreen(player, coreId, lecternLocation, kind = "village") {
   const lang = getLang(player);
   lastVillage.set(player.id, coreId);
   const board = getVillageBoard(player, undefined, kind).find((v) => v.core.id === coreId);
   const core = loadCore(coreId);
-  if (!board || !core) return openVillageBoard(player, lecternLocation, kind);
+  if (!board || !core) return lecternLocation ? openVillageBoard(player, lecternLocation, kind) : undefined;
   const funds = getCoreFunds(core);
   const rows = board.slots.map((sl) => {
     const can = maxOrderQty(core, sl);
@@ -228,7 +265,7 @@ function openVillageScreen(player, coreId, lecternLocation, kind = "village") {
   form.button(t(lang, STR.back));
 
   form.show(player).then((res) => {
-    if (res.canceled || res.selection === rows.length) return openVillageBoard(player, lecternLocation, kind);
+    if (res.canceled || res.selection === rows.length) return lecternLocation ? openVillageBoard(player, lecternLocation, kind) : undefined;
     const r = rows[res.selection];
     if (r.sl.left <= 0) { player.sendMessage(t(lang, kind === "company" ? STR.companySlotFullMsg : STR.villageSlotFullMsg)); return openVillageScreen(player, coreId, lecternLocation, kind); }
     if (r.can <= 0) { player.sendMessage(t(lang, kind === "company" ? STR.companyNoFundsMsg : STR.villageNoFundsMsg)); return openVillageScreen(player, coreId, lecternLocation, kind); }
@@ -322,7 +359,7 @@ function itemDisplayName(itemId, lang) { return itemLabel(itemId, lang); }
 function openQuestDetail(player, questId, lecternLocation) {
   const lang = getLang(player);
   const claim = getClaim(player, questId);
-  const listing = getBoard().find((l) => l.id === questId);
+  const listing = getBoard().find((l) => l.id === questId) ?? findTradeListing(questId);
   const src = claim ?? listing;
   if (!src) return backToBoard(player, lecternLocation);
 
@@ -470,15 +507,19 @@ export function openOwnersClubMenu(player, lecternLocation) {
 
   const body = t(lang, STR.laborOwnersClubBody, count, MAX_EMPLOYEES, accidentPercent, t(lang, STR.laborOverCapNote, over));
 
+  const ready = countReady(player);
   const form = new ActionFormData()
     .title(t(lang, STR.laborOwnersClubTitle))
     .body(body)
     .button(t(lang, STR.laborBtnRegisterVillager))
-    .button(t(lang, STR.laborBtnViewEmployees))
-    .button(t(lang, STR.back));
+    .button(t(lang, STR.laborBtnProject))
+    .button(t(lang, STR.laborBtnViewEmployees));
+  if (ready > 0) form.button(t(lang, STR.laborBtnCollectAll, ready));
+  form.button(t(lang, STR.back));
+  const backIndex = ready > 0 ? 4 : 3;
 
   form.show(player).then((res) => {
-    if (res.canceled || res.selection === 2) return openLaborMenu(player, lecternLocation);
+    if (res.canceled || res.selection === backIndex) return openLaborMenu(player, lecternLocation);
     if (res.selection === 0) {
       const loc = lecternLocation ?? player.location;
       const result = registerNearbyVillagerAsEmployee(player, loc);
@@ -503,10 +544,90 @@ export function openOwnersClubMenu(player, lecternLocation) {
       }
       return openOwnersClubMenu(player, lecternLocation);
     }
-    if (res.selection === 1) {
-      return openEmployeeListMenu(player, lecternLocation);
-    }
+    if (res.selection === 1) return openProjectGenreMenu(player, lecternLocation);
+    if (res.selection === 2) return openEmployeeListMenu(player, lecternLocation);
+    if (res.selection === 3) return collectAllAndReport(player, lecternLocation);
   }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
+}
+
+// ---------- プロジェクト: 施設 → 人数・日数 → 上から自動で派遣 ----------
+function openProjectGenreMenu(player, lecternLocation) {
+  const lang = getLang(player);
+  const genres = FACILITY_GENRES.filter((g) => listFacilities(g).length > 0);
+  const form = new ActionFormData().title(t(lang, STR.laborBtnProject)).body(t(lang, STR.laborDispatchGenreBody));
+  for (const g of genres) form.button(t(lang, GENRE_NAMES[g]));
+  form.button(t(lang, STR.back));
+  form.show(player).then((res) => {
+    if (res.canceled || res.selection === genres.length) return openOwnersClubMenu(player, lecternLocation);
+    const genre = genres[res.selection];
+    const facilities = listFacilities(genre);
+    if (facilities.length === 1) return openProjectForm(player, facilities[0].id, lecternLocation);
+    openProjectOperatorMenu(player, genre, lecternLocation);
+  }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
+}
+
+function openProjectOperatorMenu(player, genre, lecternLocation) {
+  const lang = getLang(player);
+  const facilities = listFacilities(genre);
+  const form = new ActionFormData().title(t(lang, GENRE_NAMES[genre])).body(t(lang, STR.laborProjectOperatorBody));
+  for (const f of facilities) form.button(t(lang, f.name));
+  form.button(t(lang, STR.back));
+  form.show(player).then((res) => {
+    if (res.canceled || res.selection === facilities.length) return openProjectGenreMenu(player, lecternLocation);
+    openProjectForm(player, facilities[res.selection].id, lecternLocation);
+  }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
+}
+
+function openProjectForm(player, facilityId, lecternLocation) {
+  const lang = getLang(player);
+  const facility = getFacility(facilityId);
+  if (!facility) return openOwnersClubMenu(player, lecternLocation);
+  const idle = getVillagerEmployees(player).filter((e) => e.status === "idle").length;
+  if (idle === 0) { player.sendMessage(t(lang, STR.laborProjectNoIdle)); return openOwnersClubMenu(player, lecternLocation); }
+  const form = new ModalFormData().title(t(lang, STR.laborProjectTitle, t(lang, facility.name)));
+  form.label?.(t(lang, STR.laborProjectBody, idle));
+  if (idle > 1) form.slider(t(lang, STR.laborProjectHeadcount), 1, idle, { valueStep: 1, defaultValue: idle });
+  form.dropdown(t(lang, STR.laborProjectDays), [t(lang, STR.laborProjectDays3), t(lang, STR.laborProjectDays7)], { defaultValueIndex: 0 });
+  form.show(player).then((res) => {
+    if (res.canceled) return openOwnersClubMenu(player, lecternLocation);
+    const nums = res.formValues.filter((v) => typeof v === "number");
+    const want = idle > 1 ? nums[0] : 1;
+    const days = nums[nums.length - 1] === 1 ? 7 : 3;
+    const r = dispatchBatch(player, facilityId, want, days);
+    if (!r.ok) {
+      player.sendMessage(r.reason === "noInput" ? t(lang, STR.laborFactoryNoInputMsg, t(lang, facility.name)) : t(lang, r.reason === "noIdle" ? STR.laborProjectNoIdle : STR.laborProjectFail));
+    } else {
+      const outs = Object.entries(r.outputs).map(([id, n]) => `${itemDisplayName(id, lang)} x${n}`).join(t(lang, STR.listSeparator));
+      player.sendMessage(isPayOnly(facility)
+        ? t(lang, STR.laborProjectDonePayOnly, t(lang, facility.name), r.dispatched, days)
+        : t(lang, STR.laborProjectDone, t(lang, facility.name), r.dispatched, days, outs));
+      if (r.dispatched < want) player.sendMessage(t(lang, STR.laborProjectPartial, want, r.dispatched));
+    }
+    openOwnersClubMenu(player, lecternLocation);
+  }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
+}
+
+// ---------- まとめて完了: 期日を過ぎた派遣を全員回収し、手間賃・補填・納品をまとめて知らせる ----------
+function collectAllAndReport(player, lecternLocation) {
+  const lang = getLang(player);
+  const results = collectAllReady(player);
+  if (results.length === 0) { player.sendMessage(t(lang, STR.laborCollectNone)); return openOwnersClubMenu(player, lecternLocation); }
+  let margin = 0, comp = 0, accidents = 0;
+  const delivered = {};
+  for (const r of results) {
+    if (r.accident) { comp += r.compensation; accidents++; }
+    else {
+      margin += r.margin;
+      if (r.delivered && !isPayOnly(r.facility)) delivered[r.delivered.itemId] = (delivered[r.delivered.itemId] ?? 0) + r.delivered.count; // 戻りがお金だけの派遣先(HRMHRM・雑用)は、納品を知らせない
+    }
+  }
+  if (margin > 0) creditEmeralds(player, margin, FLOW.DISPATCH_MARGIN, { from: HRMHRM_ORG_NAME });
+  if (comp > 0) debitEmeralds(player, comp, FLOW.LABOR_COMPENSATION, { clamp: true, to: HRMHRM_ORG_NAME });
+  const dtext = Object.entries(delivered).map(([id, n]) => `${itemDisplayName(id, lang)} x${n}`).join(t(lang, STR.listSeparator));
+  player.sendMessage(t(lang, STR.laborCollectSummary, results.length, margin, accidents, comp, dtext));
+  for (const r of results) if (r.retired) player.sendMessage(t(lang, STR.laborRetiredMsg, employeeName(r.employee, lang), r.employee.dispatchedDaysTotal));
+  if (results.some((r) => r.stockOptionsGranted)) player.sendMessage(stockOptionSuffix(lang, true).trim());
+  openOwnersClubMenu(player, lecternLocation);
 }
 
 function openEmployeeListMenu(player, lecternLocation) {
@@ -596,7 +717,7 @@ function openEmployeeDetail(player, employeeId, lecternLocation) {
         stockOptionSuffix(lang, result.stockOptionsGranted)
       )
     );
-    if (result.delivered && result.facility) {
+    if (result.delivered && result.facility && !isPayOnly(result.facility)) {
       player.sendMessage(t(lang, STR.laborDispatchDeliveredMsg, t(lang, result.facility.name), itemDisplayName(result.delivered.itemId, lang), result.delivered.count));
     }
     if (result.facilityClosed) player.sendMessage(t(lang, STR.laborFacilityClosedMsg));
@@ -656,9 +777,10 @@ function openDispatchDaysMenu(player, employeeId, facilityId, lecternLocation) {
     const result = dispatchEmployee(player, employeeId, days, facilityId);
     if (result.ok) {
       const employee = getEmployees(player).find((e) => e.id === employeeId);
-      player.sendMessage(
-        t(lang, STR.laborDispatchedToMsg, employee ? employeeName(employee, lang) : "", t(lang, facility.name), days, itemDisplayName(result.output.itemId, lang), result.output.count)
-      );
+      const who = employee ? employeeName(employee, lang) : "";
+      player.sendMessage(isPayOnly(facility)
+        ? t(lang, STR.laborDispatchedPayOnlyMsg, who, t(lang, facility.name), days)
+        : t(lang, STR.laborDispatchedToMsg, who, t(lang, facility.name), days, itemDisplayName(result.output.itemId, lang), result.output.count));
     } else if (result.reason === "noInput") {
       player.sendMessage(t(lang, STR.laborFactoryNoInputMsg, t(lang, facility.name)));
     }

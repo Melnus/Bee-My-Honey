@@ -1,4 +1,5 @@
 import { SAPLINGS, MUSIC_DISCS, SMITHING_TEMPLATES } from "./item-catalog.js";
+import { BUILDING_ITEMS } from "./building-items-data.js";
 import { ENCHANT_BOOK_LABOR_DAYS } from "./village-pricing-data.js";
 import { ENCHANT_DEFS, BOOK_TOP_DAYS, bookKey, POTION_DELIVERIES, POTION_EFFECT_IDS, POTION_EFFECT_DEFS, potionKey } from "./variant-items-data.js";
 
@@ -364,4 +365,53 @@ for (const d of POTION_DELIVERIES) {
       PRICING_RECIPES[key] = craft([[potionKey("minecraft:splash_potion", eid), 3], [M("dragon_breath"), 1]], { yield: 3 });
     }
   }
+}
+
+// ==========================================
+// 会社用の建物(汎用倉庫・グリーンハウス・木工所)の建材のうち、レシピが無かった品の追加(0.7.0)
+// ------------------------------------------
+// 方針は0.5.8と同じ: 似た品がある時はそれにならう(色違いは同じ式、種類違いは同じ入手ペース)。
+// 準備プールに現物で積む「一般建材」(原木・板材・土・石・ガラス)ではなく、会社の資金で払う分の価格に効く。
+// 暫定(dev/guide/pricing-settings.md §5): 銅のチェスト・羊毛のハーフ・ミツバチの巣・カエルライト。
+// ==========================================
+// ---- 採集(似た品と同じ入手ペース) ----
+for (const id of ["grass_block", "mycelium", "soul_sand"]) PRICING_RECIPES[M(id)] ??= g(M(id)); // 土・泥と同じ
+for (const id of ["crimson_fungus", "warped_fungus", "pink_petals", "wildflowers"]) PRICING_RECIPES[M(id)] ??= g(M(id)); // キノコ・花と同じ
+// 入手が難しい物は1日16個(自然生成を探す・特定のモブが要る)。ミツバチの巣はシルクタッチ、カエルライトはカエルがマグマキューブを食べる
+for (const id of ["bee_nest", "pearlescent_froglight", "ochre_froglight", "verdant_froglight"]) PRICING_RECIPES[M(id)] ??= g(M(id), 16);
+
+// ---- 石・レンガ系(バニラのレシピ) ----
+PRICING_RECIPES[M("stone_bricks")] ??= craft([[M("stone"), 4]], { yield: 4 });
+PRICING_RECIPES[M("polished_deepslate")] ??= craft([[M("cobbled_deepslate"), 4]], { yield: 4 });
+PRICING_RECIPES[M("deepslate_bricks")] ??= craft([[M("polished_deepslate"), 4]], { yield: 4 });
+PRICING_RECIPES[M("packed_mud")] ??= craft([[M("mud"), 1], [M("wheat"), 1]]);
+PRICING_RECIPES[M("mud_bricks")] ??= craft([[M("packed_mud"), 4]], { yield: 4 });
+PRICING_RECIPES[M("brick_block")] ??= craft([[M("brick"), 4]]);
+PRICING_RECIPES[M("decorated_pot")] ??= craft([[M("brick"), 4]]); // 陶片なし
+
+// ---- 鉄・銅系 ----
+PRICING_RECIPES[M("iron_bars")] ??= craft([[M("iron_ingot"), 6]], { yield: 16 });
+PRICING_RECIPES[M("iron_chain")] ??= craft([[M("iron_ingot"), 1], [M("iron_nugget"), 2]]);
+PRICING_RECIPES[M("copper_door")] ??= craft([[M("copper_ingot"), 6]], { yield: 3 });
+PRICING_RECIPES[M("copper_trapdoor")] ??= craft([[M("copper_ingot"), 4]], { yield: 2 });
+PRICING_RECIPES[M("copper_chest")] ??= craft([[M("copper_ingot"), 8], [M("chest"), 1]]); // 暫定(レシピ未確認)
+// ワックス掛けは、元の品 + ハニカム1個
+for (const id of ["copper_door", "copper_trapdoor", "copper_chest"]) PRICING_RECIPES[M("waxed_" + id)] ??= craft([[M(id), 1], [M("honeycomb"), 1]]);
+
+// ---- 木・植物・羊毛系 ----
+PRICING_RECIPES[M("ladder")] ??= craft([[M("stick"), 7]], { yield: 3 });
+PRICING_RECIPES[M("campfire")] ??= craft([[M("stick"), 3], [M("coal"), 1], [M("oak_log"), 3]]);
+PRICING_RECIPES[M("scaffolding")] ??= craft([[M("bamboo"), 6], [M("string"), 1]], { yield: 6 });
+PRICING_RECIPES[M("moss_block")] ??= g(M("moss_block"));
+PRICING_RECIPES[M("moss_carpet")] ??= craft([[M("moss_block"), 2]], { yield: 3 });
+// 色違いは同じ式(染料は数えない)。羊毛のハーフは他のハーフと同じく3個から6個(暫定)
+for (const color of ["brown"]) PRICING_RECIPES[M(color + "_carpet")] ??= craft([[M("white_wool"), 2]], { yield: 3 });
+for (const color of ["white", "yellow"]) PRICING_RECIPES[M(color + "_wool_slab")] ??= craft([[M("white_wool"), 3]], { yield: 6 });
+
+// ---- 建材(取引所の「建材・建築ブロック」。data/building-items-data.js)。まだレシピの無い品だけ足す ----
+for (const [id, , spec] of BUILDING_ITEMS) {
+  if (!spec || PRICING_RECIPES[M(id)]) continue;
+  if (spec[0] === "craft") PRICING_RECIPES[M(id)] = craft(spec[1], { yield: spec[2] });
+  else if (spec[0] === "smelt") PRICING_RECIPES[M(id)] = smelt(spec[1], spec[2]);
+  else if (spec[0] === "gather") PRICING_RECIPES[M(id)] = g(M(id));
 }

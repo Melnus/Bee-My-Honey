@@ -1,4 +1,5 @@
 import { world } from "@minecraft/server";
+import { VILLAGE_RANGE_XZ, VILLAGE_RANGE_Y } from "../common/config.js";
 import { pickVillageName, pickHeadName } from "../i18n/names.js";
 import { FLOW, creditEmeralds, debitEmeralds } from "./ledger.js";
 import { scaleEInt } from "./price-level.js";
@@ -13,6 +14,7 @@ import { repayLoansOnWindUp } from "./loan-market.js";
 import { addToPool } from "./facility.js";
 import { getItemBasePriceExact } from "./village-pricing.js";
 import { getPriceLevel } from "./price-level.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 法人テンプレート / Corporate Template  (dev/corporate-template-spec.md)
@@ -35,8 +37,7 @@ const BAD_DEBT_KEY = "core_baddebt";   // 清算しても足りなかった額�
 
 export const NAME_MAX = 10;
 export const APPLICANT_MAX = 20;
-export const RANGE_XZ = 64; // 村の人員検知の箱(コアから 水平±64 / 高さ±32)
-export const RANGE_Y = 32;
+export { VILLAGE_RANGE_XZ as RANGE_XZ, VILLAGE_RANGE_Y as RANGE_Y }; // 村の範囲(common/config.js が唯一の定義)
 const RESERVED_NAMES = ["hrmhrm", "hrmhrmpartners", "hrmhrmpartnershld", "bmh", "beemyhoney", "bank", "銀行", "政府", "ハニカム", "運営", "管理者", "admin", "system"];
 
 export const CORE_TYPES = { "minecraft:bell": "village", "minecraft:lodestone": "company" };
@@ -48,7 +49,7 @@ const today = () => world.getDay();
 function readJson(key, fallback) {
   const raw = world.getDynamicProperty(key);
   if (typeof raw !== "string") return fallback;
-  try { return JSON.parse(raw); } catch (e) { return fallback; }
+  try { return JSON.parse(raw); } catch (e) { noteError("economy/core-registry:readJson:L51", e); return fallback; }
 }
 const writeJson = (key, v) => world.setDynamicProperty(key, JSON.stringify(v));
 
@@ -162,7 +163,7 @@ export function companyOf(playerId) {
 
 // 既存の村の検知の箱の中にある鐘は、村として登記できない
 export function villageNear(dimId, x, y, z) {
-  return listCores("village").find((c) => c.dimId === dimId && Math.abs(c.x - x) <= RANGE_XZ && Math.abs(c.z - z) <= RANGE_XZ && Math.abs(c.y - y) <= RANGE_Y);
+  return listCores("village").find((c) => c.dimId === dimId && Math.abs(c.x - x) <= VILLAGE_RANGE_XZ && Math.abs(c.z - z) <= VILLAGE_RANGE_XZ && Math.abs(c.y - y) <= VILLAGE_RANGE_Y);
 }
 
 // ---------- 登記 ----------

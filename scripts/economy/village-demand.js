@@ -1,4 +1,5 @@
 import { getItemBasePriceExact } from "./village-pricing.js";
+import { queueWarehouseSweep } from "./rvb-link.js";
 import { coreNamePair } from "../i18n/names.js";
 import { shipToExchange, entityShippingEnabled, buyForEntity } from "./exchange.js";
 import { getPriceLevel } from "./price-level.js";
@@ -259,11 +260,12 @@ export function completeVillageOrder(coreId, key, who, whoId = null) {
   return { ok: true, paid: pay, short: o.reward - pay, qty: o.qty, itemId: o.itemId, villageName: core.name, villageNames: coreNamePair(core) };
 }
 
-// 週の締め: 村は加工しない。在庫のうち、消費されない原料(VILLAGE_SHIP_ITEMS)だけを相場以下で市場へ出荷して現金にする。
+// 週の締め: 村は加工しない(村側で生産された物は、倉庫から取り込んで出品する)。在庫のうち、消費されない原料(VILLAGE_SHIP_ITEMS)だけを相場以下で市場へ出荷して現金にする。
 // それ以外(食料・骨粉・腐った肉)は村の中で消費されて消える。戻り値 { cash, shipped: {itemId: n}, consumed: {itemId: n} }
 export function settleVillageStock(accountId) {
   const core = loadCore(accountId);
   if (!core || core.kind !== "village") return null;
+  try { queueWarehouseSweep(core); } catch (e) { console.warn("[BeeMyHoney] warehouse sweep: " + e); } // 村の倉庫(チェスト)の品をプールに取り込む。そのあとの加工・出荷・消費の対象になる
   const stock = core.stock ?? {};
   const level = getPriceLevel();
   const shipRatio = getPolicyParam("village_ship_ratio");
@@ -277,6 +279,13 @@ export function settleVillageStock(accountId) {
   const prod = runVillageProduction(core, budget);
   const madeItems = { ...prod.produced };
   for (const id of Object.keys(madeItems)) stock[id] = Math.max(0, (stock[id] ?? 0) - madeItems[id]);
+  // 村側の生産: 村人が倉庫に納めて、取り込まれた品(core.pooled)は、この村の生産物として取引所へ出す(BMH 側では加工しない)
+  for (const [id, n] of Object.entries(core.pooled ?? {})) {
+    const q = Math.min(n, stock[id] ?? 0);
+    if (!(q >= 1)) continue;
+    stock[id] -= q; madeItems[id] = (madeItems[id] ?? 0) + q; prod.produced[id] = (prod.produced[id] ?? 0) + q;
+  }
+  core.pooled = undefined;
   // 地域の特産品: 人口に応じて生まれ、そのまま取引所へ出品される(蔵には入れない)
   const specPer = getPolicyParam("village_specialty_per_pop");
   if (specPer > 0 && (core.pop ?? 0) > 0) {

@@ -21,6 +21,6 @@ near("poplar_boat","oak_boat","ポプラのボートはオークと同じ"); nea
 near("cooked_beef","cooked_porkchop","ステーキは焼き豚と同じ"); near("red_tulip","dandelion","チューリップはタンポポと同じ"); near("andesite","cobblestone","安山岩は丸石と同じ");
 if(!(P("wheat_seeds")<P("wheat"))) NG("種は作物より安い");
 const ids=[]; for(const c of EX.exchangeTree())for(const g of c.groups)for(const [i] of g.items)if(!i.includes("#"))ids.push("minecraft:"+i); // 種類つきの品は dev/check/check_variants.mjs
-if(ids.length!==305) NG("取引リストは305品: "+ids.length);
+if(ids.length!==1483) NG("取引リストは1483品: "+ids.length);
 console.log(bad===0?"OK":bad+" problem(s)");
 process.exit(bad?1:0);

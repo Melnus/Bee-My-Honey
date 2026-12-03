@@ -10,8 +10,10 @@ import { itemLabel } from "../economy/item-names.js";
 import { getEntityAccount } from "../economy/account.js";
 import { getPolicyParam } from "../economy/policy.js";
 import { stockValue } from "../economy/company-facility.js";
+import { villageWarehouseStock, villageDonations } from "../economy/rvb-link.js";
 import { getVillageSlots, reservedCash } from "../economy/village-demand.js";
 import { jobCounts } from "../economy/village-jobs.js";
+import { rvbProduces } from "../economy/rvb-bridge.js";
 import { listingsOf } from "../economy/exchange.js";
 import { barterExecute, barterStockItems, barterQuote } from "../economy/village-barter.js";
 import { stackKey } from "../economy/variant-items.js";
@@ -72,15 +74,26 @@ const back = (player, id) => { const c = loadCore(id); if (c) openVillageMenu(pl
 function openMeeting(player, id) {
   const lang = getLang(player);
   new ActionFormData().title(t(lang, STR.vmMeetingTitle)).body(t(lang, STR.vmMeetingBody))
-    .button(t(lang, STR.vmBtnJobs)).button(t(lang, STR.vmBtnWants)).button(t(lang, STR.vmBtnBoard)).button(t(lang, STR.coreBtnBack))
+    .button(t(lang, STR.vmBtnJobs)).button(t(lang, STR.vmBtnWants)).button(t(lang, STR.vmBtnBoard)).button(t(lang, STR.vmBtnDonors)).button(t(lang, STR.coreBtnBack))
     .show(player).then((r) => {
-      if (r.canceled || r.selection === 3) return back(player, id);
+      if (r.canceled || r.selection === 4) return back(player, id);
       if (r.selection === 0) return openJobs(player, id);
       if (r.selection === 1) return openWants(player, id);
+      if (r.selection === 3) return openDonors(player, id);
       return openBoard(player, id);
     }).catch(warn);
 }
 const meetingBack = (player, id) => openMeeting(player, id);
+
+// 寄贈者: 村と共有の建物(鉱山・港など)を、自分のお金で建ててくれた人の名前
+function openDonors(player, id) {
+  const core = loadCore(id); if (!core) return;
+  const lang = getLang(player);
+  const list = villageDonations(core);
+  const body = list.length ? list.map((d) => t(lang, STR.vmDonorLine, d.name, d.donor)).join("\n") : t(lang, STR.vmDonorsNone);
+  new ActionFormData().title(t(lang, STR.vmDonorsTitle)).body(body)
+    .button(t(lang, STR.coreBtnBack)).show(player).then(() => meetingBack(player, id)).catch(warn);
+}
 
 // 仕事を聞いてみる: 職業ブロックの状況のまとめ
 function openJobs(player, id) {
@@ -92,7 +105,7 @@ function openJobs(player, id) {
   const lines = [...producing, ...all.filter((j) => j.recipes.length === 0)].map((j) => j.recipes.length > 0
     ? t(lang, STR.vmJobLine, lang === "en" ? j.en : j.ja, j.n, j.recipes.map((r) => itemLabel(r.out, lang)).join(", "), perDay * j.n)
     : t(lang, STR.vmJobLineIdle, lang === "en" ? j.en : j.ja, j.n));
-  new ActionFormData().title(t(lang, STR.vmJobsTitle)).body(all.length ? t(lang, STR.vmJobsBody, lines.join("\n"), perDay) : t(lang, STR.vmJobsNone))
+  new ActionFormData().title(t(lang, STR.vmJobsTitle)).body(!all.length ? t(lang, STR.vmJobsNone) : rvbProduces(core) ? t(lang, STR.vmJobsRvb, all.map((j) => `${lang === "en" ? j.en : j.ja} x${j.n}`).join("\n")) : t(lang, STR.vmJobsBody, lines.join("\n"), perDay))
     .button(t(lang, STR.coreBtnBack)).show(player).then(() => meetingBack(player, id)).catch(warn);
 }
 
@@ -187,13 +200,15 @@ function openGate(player, id) {
   const core = loadCore(id); if (!core) return;
   const lang = getLang(player);
   const stock = Object.entries(core.stock ?? {}).filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1]).map(([k, n]) => `・${itemLabel(k, lang)} ×${fmtN(n)}`);
+  const wh = villageWarehouseStock(core);
+  const whLines = Object.entries(wh).sort((a, b) => b[1] - a[1]).map(([k, n]) => `・${itemLabel(k, lang)} ×${fmtN(n)}`);
   const imp = Object.entries(core.lastShip?.imported ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `・${itemLabel(k, lang)} ×${fmtN(n)}`);
   const made = Object.entries(core.lastShip?.produced ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `・${itemLabel(k, lang)} ×${fmtN(n)}`);
   const today = currentGlobalDay();
   const listed = listingsOf(id).map((l) => t(lang, STR.vmGateListLine, itemLabel(l.itemId, lang), fmtN(l.qty), Math.round(l.price * 10) / 10, Math.max(0, l.exp - Math.floor(today))));
   const mine = carriesFor(id, player);
   const f = new ActionFormData().title(t(lang, STR.vmGateTitle))
-    .body(t(lang, STR.vmGateBody, list(stock, lang), fmtN(stockValue(core.stock ?? {})), list(made, lang), list(listed, lang)) + (imp.length ? t(lang, STR.vmGateImported, imp.join("\n")) : ""));
+    .body(t(lang, STR.vmGateBody, list(stock, lang), fmtN(stockValue(core.stock ?? {})), list(made, lang), list(listed, lang)) + (whLines.length ? t(lang, STR.vmGateWarehouse, list(whLines, lang), fmtN(stockValue(wh))) : "") + (imp.length ? t(lang, STR.vmGateImported, imp.join("\n")) : ""));
   if (mine.length) f.button(t(lang, STR.vmGateDeliverBtn, mine.length));
   f.button(t(lang, STR.coreBtnBack));
   f.show(player).then((r) => {

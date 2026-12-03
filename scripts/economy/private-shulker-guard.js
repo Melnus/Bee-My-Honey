@@ -5,6 +5,7 @@ import { openPrivateShulkerMenu } from "../ui/private-shulker-menu.js";
 import {
   isShulkerType, DANGER, ENTITY_DANGER, scanDanger, getBindingAt, listBindings, releaseBinding, touchSeen, takeLostNotice, peekLostNotice, patrolBindings, releaseAbsent
 } from "./private-shulker.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 専用シュルカーの保護とイベント / Private Shulker Guard  (コアブロック core-guard.js と同じ作り)
@@ -39,7 +40,7 @@ export function onInteract(ev) {
     system.run(() => openPrivateShulkerMenu(player, pos));
     return;
   }
-  if (bound) system.run(() => { try { touchSeen(player.id, player.name, world.getDay()); } catch (e) {} });
+  if (bound) system.run(() => { try { touchSeen(player.id, player.name, world.getDay()); } catch (e) { noteError("economy/private-shulker-guard:(コールバック: run):L42", e); } });
 }
 
 // 登録済みシュルカーの近くに、禁止物(DANGER)を置こうとしたら止める。
@@ -65,7 +66,7 @@ function sweepEntities(dim, b) {
   let ents = [];
   try {
     ents = dim.getEntities({ location: { x: b.x - R, y: b.y - R, z: b.z - R }, volume: { x: 2 * R + 1, y: 2 * R + 1, z: 2 * R + 1 } });
-  } catch (e) { return 0; }
+  } catch (e) { noteError("economy/private-shulker-guard:sweepEntities:L69", e); return 0; }
   for (const en of ents) {
     const r = ENTITY_DANGER[en.typeId];
     if (!r) continue;
@@ -86,7 +87,7 @@ function sweepEntities(dim, b) {
 export function sweep() {
   for (const b of listBindings()) {
     let dim;
-    try { dim = world.getDimension(b.dimId); } catch (e) { continue; }
+    try { dim = world.getDimension(b.dimId); } catch (e) { noteError("economy/private-shulker-guard:sweep:L90", e); continue; }
     const hits = scanDanger(b);
     for (const h of hits) {
       try { dim.runCommand(`setblock ${h.x} ${h.y} ${h.z} air destroy`); } catch (e) { console.warn("[BeeMyHoney] private shulker sweep: " + e); }
@@ -127,7 +128,7 @@ export function patrol() {
   }
 }
 function adminCommand(ev) {
-  const say = (m) => { try { ev.sourceEntity?.sendMessage?.(m); } catch (e) {} console.warn("[BeeMyHoney] bmh:pshulker: " + m); };
+  const say = (m) => { try { ev.sourceEntity?.sendMessage?.(m); } catch (e) { noteError("economy/private-shulker-guard:say:L130", e); } console.warn("[BeeMyHoney] bmh:pshulker: " + m); };
   const [cmd, ...rest] = String(ev.message ?? "").trim().split(/\s+/);
   if (cmd === "release") {
     const name = rest.join(" ");

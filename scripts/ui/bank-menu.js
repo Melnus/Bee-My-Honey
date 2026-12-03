@@ -6,8 +6,11 @@ import { getDepositRate, MAX_EMERALD_TX, getAccount, getItemCountWithBlocks, rem
 import { promptQuantity } from "./shared.js";
 import { openTradingMenu } from "./trading-menu.js";
 import { openLoanMenu } from "./loan-menu.js";
-import { listTransferTargets, transferEmeralds, transferFee, remainingToday, maxTransfer } from "../economy/transfer.js";
+import { listTransferTargets, transferEmeralds, transferFee, remainingToday, maxTransfer, listOwnCompanies, depositToCompany } from "../economy/transfer.js";
+import { coreName } from "../i18n/names.js";
+import { getEntityAccount } from "../economy/account.js";
 import { getPolicyParam } from "../economy/policy.js";
+import { noteError } from "../diag/errors.js";
 
 const EMERALD_ID = "minecraft:emerald";
 const EMERALD_BLOCK_ID = "minecraft:emerald_block";
@@ -43,18 +46,32 @@ export function openBankingMenu(player) {
 // 送金: 相手(オンラインのプレイヤー)を選び、金額を決めて、確認してから送る
 export function openTransferMenu(player) {
   const lang = getLang(player);
-  const targets = listTransferTargets(player);
-  if (targets.length === 0) {
+  const players = listTransferTargets(player);
+  const companies = listOwnCompanies(player); // 自分が社長の会社にも入金できる(手数料・上限なし)
+  if (players.length === 0 && companies.length === 0) {
     player.sendMessage(t(lang, STR.transferNoPlayers));
     return openBankingMenu(player);
   }
   const acc = getAccount(player);
   const form = new ActionFormData().title(t(lang, STR.transferPickTitle)).body(t(lang, STR.transferPickBody, acc.emeralds, Math.round(getPolicyParam("transfer_fee_rate") * 100), remainingToday(player)));
-  targets.forEach((p) => form.button(p.name));
+  companies.forEach((c) => form.button(t(lang, STR.transferCompanyTag, coreName(c, lang))));
+  players.forEach((p) => form.button(p.name));
   form.button(t(lang, STR.back));
   form.show(player).then((res) => {
-    if (res.canceled || res.selection === targets.length) return openBankingMenu(player);
-    const to = targets[res.selection];
+    const total = companies.length + players.length;
+    if (res.canceled || res.selection === total) return openBankingMenu(player);
+    if (res.selection < companies.length) {
+      const co = companies[res.selection];
+      const bal = getAccount(player).emeralds;
+      if (bal < 1) { player.sendMessage(t(lang, STR.transferFailMsg)); return openBankingMenu(player); }
+      return promptQuantity(player, {
+        title: t(lang, STR.transferModalTitle, coreName(co, lang)),
+        max: bal,
+        onSubmit: (q) => confirmDeposit(player, co, q),
+        onBack: () => openTransferMenu(player)
+      });
+    }
+    const to = players[res.selection - companies.length];
     const cap = maxTransfer(player);
     if (cap < 1) { player.sendMessage(remainingToday(player) < 1 ? t(lang, STR.transferOverCapMsg, remainingToday(player)) : t(lang, STR.transferFailMsg)); return openBankingMenu(player); }
     promptQuantity(player, {
@@ -64,6 +81,24 @@ export function openTransferMenu(player) {
       onBack: () => openTransferMenu(player)
     });
   }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
+}
+
+function confirmDeposit(player, core, qty) {
+  const lang = getLang(player);
+  const bal = getAccount(player).emeralds;
+  const cash = Math.floor(getEntityAccount(core.id)?.cash ?? 0);
+  const nm = coreName(core, lang);
+  new ActionFormData()
+    .title(t(lang, STR.transferModalTitle, nm))
+    .body(t(lang, STR.transferCompanyBody, nm, qty, bal, cash))
+    .button(t(lang, STR.transferConfirmBtn))
+    .button(t(lang, STR.back))
+    .show(player).then((res) => {
+      if (res.canceled || res.selection === 1) return openTransferMenu(player);
+      const r = depositToCompany(player, core, qty);
+      player.sendMessage(r.ok ? t(lang, STR.transferCompanyDone, nm, r.amount) : t(lang, STR.transferFailMsg));
+      openBankingMenu(player);
+    }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
 }
 
 function confirmTransfer(player, to, qty) {
@@ -80,7 +115,7 @@ function confirmTransfer(player, to, qty) {
       if (!r.ok) player.sendMessage(r.reason === "over_daily_cap" ? t(lang, STR.transferOverCapMsg, r.remaining) : t(lang, STR.transferFailMsg));
       else {
         player.sendMessage(t(lang, STR.transferDoneMsg, to.name, r.amount));
-        try { to.sendMessage(t(getLang(to), STR.transferReceivedMsg, player.name, r.amount)); } catch (e) { /* 相手が抜けた */ }
+        try { to.sendMessage(t(getLang(to), STR.transferReceivedMsg, player.name, r.amount)); } catch (e) { noteError("ui/bank-menu:(コールバック: then):L117", e); /* 相手が抜けた */ }
       }
       openBankingMenu(player);
     }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));

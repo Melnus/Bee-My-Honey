@@ -2,6 +2,8 @@ import { variantName } from "../data/variant-items-data.js";
 import { jobCounts } from "../economy/village-jobs.js";
 import { world } from "@minecraft/server";
 import { openVillageMenu } from "./village-menu.js";
+import { openHoldingsMenu } from "./holdings-menu.js";
+import { reservedOf, sellable } from "../economy/holdings.js";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { getLang, t } from "../i18n/lang.js";
 import { STR } from "../i18n/strings.js";
@@ -10,13 +12,14 @@ import { itemLabel } from "../economy/item-names.js";
 import { GENRE_NAMES } from "../economy/facility.js";
 import { getEntityAccount, getBalanceSheet } from "../economy/account.js";
 import { getPolicyParam } from "../economy/policy.js";
-import { stockValue } from "../economy/company-facility.js";
+import { stockValue, shipSurplus } from "../economy/company-facility.js";
 import { getVillageSlots, reservedCash } from "../economy/village-demand.js";
 import {
   NAME_MAX, RANGE_XZ, RANGE_Y, loadCore, registerCore, getRegistrationFee, companyOf, villageNear, validateCompanyName,
   cooldownDaysLeft, canManagePeople, isMember, onlineIdsFor, applyToCompany, reviewApplicant, leaveCompany,
-  estimateLiquidation, dissolveCore
+  estimateLiquidation, dissolveCore, saveCore
 } from "../economy/core-registry.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 法人テンプレートの画面 / Corporate Template UI  (dev/corporate-template-spec.md)
@@ -70,7 +73,7 @@ function doRegister(player, kind, info, name, nameEn = null) {
   const block = world.getDimension(info.dimId).getBlock({ x: info.x, y: info.y, z: info.z });
   if (!block || block.typeId !== info.typeId) { player.sendMessage(t(lang, STR.coreErrBlockChanged)); return; }
   let states = {};
-  try { states = block.permutation.getAllStates(); } catch (e) { /* 状態を読めなくても登記は進める */ }
+  try { states = block.permutation.getAllStates(); } catch (e) { noteError("ui/core-menu:doRegister:L75", e); /* 状態を読めなくても登記は進める */ }
   const r = registerCore(player, { kind, ...info, states, name, nameEn }, { hasCatalyst: () => hasSac(player), consumeCatalyst: () => consumeSac(player) });
   if (!r.ok) { player.sendMessage((REG_ERRORS[r.reason] ?? (() => `§c${r.reason}`))(lang, r)); return; }
   broadcast(STR.coreBroadcastRegistered, kind, (l) => coreName(r.core, l), r.core.id);
@@ -129,10 +132,10 @@ export function openCoreMenu(player, core) {
       if (r.canceled) return;
       if (r.selection === 0) return openPeopleMenu(player, core.id);
       if (r.selection === 1) return openAccountingMenu(player, core.id);
+      if (r.selection === 2) return openHoldingsMenu(player, core.id, () => backTo(player, core.id));
       if (r.selection === 3) return openStockMenu(player, core.id);
       if (r.selection === 4) return openContractsMenu(player, core.id);
       if (r.selection === 5) return openManageMenu(player, core.id);
-      player.sendMessage(t(lang, STR.coreComingSoon)); // 保有施設(範囲登録)は準備中
     }).catch(warn);
 }
 
@@ -283,13 +286,83 @@ export function openStockMenu(player, id) {
   const lang = getLang(player);
   if (!core) return;
   const entries = Object.entries(core.stock ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  const lines = entries.length ? entries.map(([itemId, n]) => `・${itemName(itemId, lang)} x${fmtN(n)}`).join("\n") : t(lang, STR.coreStockEmpty);
-  const body = core.kind === "village"
-    ? t(lang, STR.coreStockBodyVillage, lines, fmtN(stockValue(core.stock)), shipLines(core, lang))
-    : t(lang, STR.coreStockBody, lines, getPolicyParam("pool_keep_per_item"), fmtN(stockValue(core.stock)));
-  new ActionFormData().title(t(lang, STR.coreStockTitle))
-    .body(body)
-    .button(t(lang, STR.coreBtnBack)).show(player).then(() => backTo(player, id)).catch(warn);
+  const resv = reservedOf(core);
+  const lines = entries.length ? entries.map(([itemId, n]) => `・${itemName(itemId, lang)} x${fmtN(n)}${resv[itemId] ? t(lang, STR.coreStockReserved, fmtN(resv[itemId])) : ""}`).join("\n") : t(lang, STR.coreStockEmpty);
+  if (core.kind === "village") {
+    new ActionFormData().title(t(lang, STR.coreStockTitle))
+      .body(t(lang, STR.coreStockBodyVillage, lines, fmtN(stockValue(core.stock)), shipLines(core, lang)))
+      .button(t(lang, STR.coreBtnBack)).show(player).then(() => backTo(player, id)).catch(warn);
+    return;
+  }
+  const keeps = Object.entries(core.sellKeep ?? {}).map(([itemId, n]) => `・${itemName(itemId, lang)}: ${fmtN(n)}`).join("\n") || t(lang, STR.coreContractsNone);
+  const isOwner = core.ownerId === player.id;
+  const form = new ActionFormData().title(t(lang, STR.coreStockTitle)).body(t(lang, STR.coreStockBody, lines, fmtN(stockValue(core.stock)), keeps));
+  if (isOwner) form.button(t(lang, STR.coreStockBtnKeep)).button(t(lang, STR.coreStockBtnSell));
+  form.button(t(lang, STR.coreBtnBack));
+  form.show(player).then((r) => {
+    if (r.canceled) return backTo(player, id);
+    if (isOwner && r.selection === 0) return openStockKeepForm(player, id);
+    if (isOwner && r.selection === 1) return openStockSellForm(player, id);
+    backTo(player, id);
+  }).catch(warn);
+}
+
+// 品目の選択肢: 在庫にある品 + 保持数を設定済みの品
+function stockChoices(core) {
+  const ids = new Set([...Object.keys(core.stock ?? {}).filter((k) => (core.stock[k] ?? 0) > 0), ...Object.keys(core.sellKeep ?? {})]);
+  return [...ids];
+}
+
+function openStockKeepForm(player, id) {
+  const core = loadCore(id);
+  const lang = getLang(player);
+  if (!core || core.ownerId !== player.id) return;
+  const ids = stockChoices(core);
+  if (!ids.length) { player.sendMessage(t(lang, STR.coreStockEmpty)); return openStockMenu(player, id); }
+  new ModalFormData().title(t(lang, STR.coreStockKeepTitle))
+    .dropdown(t(lang, STR.coreStockItem), ids.map((i) => itemName(i, lang)), { defaultValueIndex: 0 })
+    .textField(t(lang, STR.coreStockKeepField), "640", { defaultValue: "" })
+    .show(player).then((r) => {
+      if (r.canceled) return openStockMenu(player, id);
+      const c = loadCore(id);
+      if (!c) return;
+      const itemId = ids[r.formValues[0]];
+      const raw = String(r.formValues[1] ?? "").trim();
+      c.sellKeep = c.sellKeep ?? {};
+      if (raw === "") delete c.sellKeep[itemId];
+      else {
+        const n = Math.floor(Number(raw));
+        if (!Number.isFinite(n) || n < 0) { player.sendMessage(t(lang, STR.coreStockBadNumber)); return openStockMenu(player, id); }
+        c.sellKeep[itemId] = n;
+      }
+      saveCore(c);
+      player.sendMessage(t(lang, raw === "" ? STR.coreStockKeepCleared : STR.coreStockKeepSet, itemName(itemId, lang), raw));
+      openStockMenu(player, id);
+    }).catch(warn);
+}
+
+function openStockSellForm(player, id) {
+  const core = loadCore(id);
+  const lang = getLang(player);
+  if (!core || core.ownerId !== player.id) return;
+  const ids = Object.keys(core.stock ?? {}).filter((k) => sellable(core, k) > 0);
+  if (!ids.length) { player.sendMessage(t(lang, STR.coreStockEmpty)); return openStockMenu(player, id); }
+  new ModalFormData().title(t(lang, STR.coreStockSellTitle))
+    .dropdown(t(lang, STR.coreStockItem), ids.map((i) => `${itemName(i, lang)} x${fmtN(sellable(core, i))}`), { defaultValueIndex: 0 })
+    .textField(t(lang, STR.coreStockSellField), "64", { defaultValue: "" })
+    .show(player).then((r) => {
+      if (r.canceled) return openStockMenu(player, id);
+      const c = loadCore(id);
+      if (!c) return;
+      const itemId = ids[r.formValues[0]];
+      const n = Math.floor(Number(String(r.formValues[1] ?? "").trim()));
+      if (!Number.isFinite(n) || n <= 0) { player.sendMessage(t(lang, STR.coreStockBadNumber)); return openStockMenu(player, id); }
+      const res = shipSurplus(c, { [itemId]: n });
+      saveCore(c);
+      const listed = res.listed[itemId] ?? 0;
+      player.sendMessage(listed > 0 ? t(lang, STR.coreStockSellDone, itemName(itemId, lang), fmtN(listed)) : t(lang, STR.coreStockSellFail));
+      openStockMenu(player, id);
+    }).catch(warn);
 }
 
 // 先週の出荷(村の週次の締め)。古い記録は made(加工品)で持っている
@@ -328,9 +401,9 @@ export function openContractsMenu(player, id) {
   }
   const day = world.getDay();
   const ongoing = (core.contracts ?? []).map((c) =>
-    t(lang, STR.coreContractLine, c.who, t(lang, GENRE_NAMES[c.genre]), Math.max(0, c.endDay - day), itemName(c.itemId, lang), fmtN(c.count ?? 0))).join("\n") || t(lang, STR.coreContractsNone);
+    t(lang, STR.coreContractLine, c.who, t(lang, GENRE_NAMES[c.genre]), Math.max(0, c.endDay - day), (c.itemId ? itemName(c.itemId, lang) : t(lang, STR.coreChoresMark)), fmtN(c.count ?? 0))).join("\n") || t(lang, STR.coreContractsNone);
   const log = (core.contractLog ?? []).map((c) =>
-    t(lang, STR.coreContractLogLine, c.who, t(lang, GENRE_NAMES[c.genre]), c.days, c.result, itemName(c.itemId, lang), fmtN(c.count ?? 0))).join("\n") || t(lang, STR.coreContractsNone);
+    t(lang, STR.coreContractLogLine, c.who, t(lang, GENRE_NAMES[c.genre]), c.days, c.result, (c.itemId ? itemName(c.itemId, lang) : t(lang, STR.coreChoresMark)), fmtN(c.count ?? 0))).join("\n") || t(lang, STR.coreContractsNone);
   new ActionFormData().title(t(lang, STR.coreContractsTitle))
     .body(t(lang, STR.coreContractsBody, ongoing, log) + "\n\n" + t(lang, STR.coreRequestsBodyCompany, requestLines(core, lang).today, requestLines(core, lang).orders))
     .button(t(lang, STR.coreBtnBack)).show(player).then(() => backTo(player, id)).catch(warn);

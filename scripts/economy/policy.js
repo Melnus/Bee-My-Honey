@@ -80,10 +80,40 @@ export const POLICY_PARAMS = {
     label: { ja: "クエスト: 同時に受けられる件数", en: "Quests: max active per player" },
     desc: { ja: "1人が同時に受注できるクエストの数", en: "How many quests one player can have claimed at once" }
   },
+  trade_license_reward_mult: {
+    unit: "ratio", default: 1.5, min: 1, max: 5, maxStep: 0.25, cooldownWeeks: 1,
+    label: { ja: "職能ライセンス: 専用クエストの報酬倍率", en: "Trade licenses: quest reward multiplier" },
+    desc: { ja: "職能ライセンスを持つ人に出る専用クエストの報酬 = (手間賃 + 納品物の価値の一部) × この倍率", en: "Reward of a trade-license quest = (labor fee + part of the goods value) x this multiplier" }
+  },
   dispatch_output_ratio: {
     unit: "ratio", default: 1, min: 0.05, max: 5, maxStep: 0.25, cooldownWeeks: 1,
     label: { ja: "派遣: 産出係数", en: "Dispatch: output ratio" },
     desc: { ja: "施設の産出の価値 = 派遣の賃金 × 日数 × この係数(1で賃金と同額)", en: "Facility output value = dispatch wage x days x this ratio (1 = same as the wage)" }
+  },
+  gift_card_redeem: {
+    unit: "count", default: 1, min: 0, max: 1, maxStep: 1, cooldownWeeks: 1,
+    label: { ja: "ギフトカード: 引き換えを受け付ける", en: "Gift cards: accept redemption" },
+    desc: { ja: "1 = 他のワールドで発行されたギフトカードを引き換えられる / 0 = 受け付けない(発行はできる)。カードには持ち主の確認がないので、受け付けないワールドを作れるようにしている", en: "1 = gift cards issued in other worlds can be redeemed / 0 = not accepted (issuing still works). Cards carry no owner check, so a world can switch redemption off" }
+  },
+  special_order_markup: {
+    unit: "ratio", default: 2, min: 1, max: 5, maxStep: 0.5, cooldownWeeks: 1,
+    label: { ja: "保有施設: 取り寄せの割増", en: "Holdings: special-order markup" },
+    desc: { ja: "取引所に品がない時、お金で取り寄せる1個の単価 = 基準価格 × 掛率 × この倍率(代金は会社の口座から消える)", en: "When the Exchange has no stock, a special order costs base price x price level x this multiplier per item (the money leaves the company account)" }
+  },
+  holding_cancel_refund: {
+    unit: "ratio", default: 0.3333, min: 0, max: 1, maxStep: 0.1, cooldownWeeks: 1,
+    label: { ja: "保有施設: 建設中止の返金率", en: "Holdings: refund on cancelled build" },
+    desc: { ja: "建設を中止した時に返る資金の割合(払った資金に対して。確保済みの資材は返らない)", en: "Share of the funds paid that comes back when a build is cancelled (reserved materials are forfeited)" }
+  },
+  holding_switch_cost_ratio: {
+    unit: "ratio", default: 0.1, min: 0, max: 1, maxStep: 0.05, cooldownWeeks: 1,
+    label: { ja: "保有施設: ライン切り替えの費用", en: "Holdings: line switch cost" },
+    desc: { ja: "生産ラインを切り替える費用 = 施設の評価額 × この割合(切り替え中の7日間は生産が止まる)", en: "Cost of switching a production line = facility value x this ratio (production stops for 7 days)" }
+  },
+  holding_physical_bonus: {
+    unit: "ratio", default: 0.25, min: 0, max: 2, maxStep: 0.25, cooldownWeeks: 1,
+    label: { ja: "保有施設: 物理建築の生産ボーナス", en: "Holdings: physical build bonus" },
+    desc: { ja: "骨ブロックで物理的に建てた施設(鉱山・港は共有の施設)があるとき、生産量に掛かる加算(0.25 = +25%)", en: "Output bonus when the facility is physically built with RVB (mine/port: the shared build); 0.25 = +25%" }
   },
   resume_tenure_days: {
     unit: "days", default: 1095, min: 365, max: 3650, maxStep: 365, cooldownWeeks: 1,

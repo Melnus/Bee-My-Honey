@@ -1,3 +1,4 @@
+import { noteError } from "../diag/errors.js";
 // ==========================================
 // タグ辞書 (namespace:key 形式)
 // ==========================================
@@ -132,7 +133,7 @@ export function getRegionTagAt(dimension, location) {
   let biomeId;
   try {
     biomeId = dimension.getBiome(location)?.id;
-  } catch (e) {
+  } catch (e) { noteError("data/tag-dictionary:getRegionTagAt:L135", e);
     biomeId = undefined;
   }
   return getRegionTagForBiome(biomeId);

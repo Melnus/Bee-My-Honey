@@ -1,5 +1,6 @@
 import { world } from "@minecraft/server";
 import { getPolicyParam } from "./policy.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 専用シュルカー / Private Shulker  (dev/sketch/sketch-exchange.md「専用シュルカー」)
@@ -17,7 +18,7 @@ const KEY = "bmh_pshulker";
 
 // 位置にあるブロックを返す関数。ディメンションが無い/チャンクが読み込まれていない時は undefined を返す。
 function defaultGetBlock(dimId, x, y, z) {
-  try { return world.getDimension(dimId).getBlock({ x, y, z }) ?? undefined; } catch (e) { return undefined; }
+  try { return world.getDimension(dimId).getBlock({ x, y, z }) ?? undefined; } catch (e) { noteError("economy/private-shulker:defaultGetBlock:L20", e); return undefined; }
 }
 
 // 設置禁止のブロック/アイテムと、登録済みシュルカーからの距離(チェビシェフ距離)。
@@ -149,7 +150,7 @@ export function getPrivateShulkerBlock(playerId, getBlock = defaultGetBlock) {
 }
 
 function containerOf(block) {
-  try { return block.getComponent("minecraft:inventory")?.container ?? null; } catch (e) { return null; }
+  try { return block.getComponent("minecraft:inventory")?.container ?? null; } catch (e) { noteError("economy/private-shulker:containerOf:L152", e); return null; }
 }
 
 export function freeSlots(playerId, getBlock = defaultGetBlock) {

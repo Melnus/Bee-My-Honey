@@ -1,3 +1,4 @@
+import { noteError } from "../diag/errors.js";
 // ==========================================
 // 言語判定ユーティリティ / Language Utility
 // ==========================================
@@ -5,7 +6,7 @@ export function detectLocaleLang(player) {
   try {
     const locale = player.clientSystemInfo?.locale;
     if (typeof locale === "string" && locale.toLowerCase().startsWith("ja")) return "ja";
-  } catch (e) {}
+  } catch (e) { noteError("i18n/lang:detectLocaleLang:L8", e); }
   return "en";
 }
 

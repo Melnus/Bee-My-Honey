@@ -177,11 +177,11 @@ eq(offers.length, 2, "プレイヤーの出品 + HRMHRM");
 {
   eq(EX.categoryOf(WHEAT), "fresh", "小麦は生鮮物"); eq(EX.categoryOf("minecraft:diamond"), "rare", "ダイヤは希少資源");
   eq(EX.categoryOf("minecraft:oak_log"), "general", "原木は一般資源");
-  eq(EX.categoryOf("minecraft:blaze_rod"), null, "取引リストにない品は分類なし"); eq(EX.isTradable("minecraft:blaze_rod"), false, "取引リストにない品は取引できない");
+  eq(EX.categoryOf("minecraft:command_block"), null, "取引リストにない品は分類なし"); eq(EX.isTradable("minecraft:command_block"), false, "取引リストにない品は取引できない");
   eq(EX.categoryOf("minecraft:unknown_thing"), null, "分からない品は分類なし");
   eq(EX.createListing(alice, "minecraft:blaze_rod", 1, 1).reason, "not_in_pool", "リストにない品は、出品の時点で自動で載る(プールに無ければ not_in_pool)"); eq(EX.isTradable("minecraft:blaze_rod"), true, "自動で載った");
   let n = 0, nv = 0; for (const c of EX.exchangeTree()) for (const g of c.groups) for (const [id] of g.items) { if (g.key === "addon") continue; if (id.includes("#")) nv++; else n++; }
-  eq(n, 305, "取引リストは305品目(ふつうの品)"); eq(nv, 263, "種類つきの品(エンチャント本125 + ポーション138)は263品目"); eq(EX.exchangeTree().length, 3, "分類は3つ");
+  eq(n, 1483, "取引リストは1483品目(ふつうの品。公式のID一覧からの自動追加を含む)"); eq(nv, 263, "種類つきの品(エンチャント本125 + ポーション138)は263品目"); eq(EX.exchangeTree().length, 3, "分類は3つ");
   eq(EX.groupItems("fresh", "produce").length, 4, "農作物は4品目"); eq(EX.groupItems("fresh", "produce")[0].itemId, WHEAT, "表の順(小麦が先頭)");
   eq(EX.groupItems("general", "logs").every((x) => x.count === 0), true, "出品がない品も一覧に出る(出品0件)");
   const fresh = EX.listCategoryItems("fresh");
@@ -227,6 +227,33 @@ eq(offers.length, 2, "プレイヤーの出品 + HRMHRM");
   eq(d2.left["minecraft:cobblestone"] > 0, true, "入りきらない分は入荷一覧に残る");
   eq(EX.getInbox(bob.id)["minecraft:cobblestone"], d2.left["minecraft:cobblestone"], "残りが入荷一覧に保存される");
   eq(bs.container.slots.every(Boolean), true, "シュルカーは満杯");
+}
+
+// 5b. プールから専用シュルカーへ戻す(0.7.0)
+{
+  const bs2 = [...blocks.entries()].find(([k]) => k === key("overworld", 20, 64, 0))?.[1];
+  const cont = bs2.getComponent("minecraft:inventory").container;
+  const snap = cont.slots.map((st) => (st ? { ...st } : st)); const poolBefore = EX.getPool(bob.id)[WHEAT] ?? 0;
+  EX.addToPool(bob.id, WHEAT, 100);
+  EX.addToPool("nobody", WHEAT, 5);
+  eq(EX.pushFromPool({ id: "nobody" }, WHEAT, 5).reason, "no_binding", "専用シュルカーが無いと戻せない");
+  eq(EX.getPool("nobody")[WHEAT], 5, "戻せなかったらプールは動かない");
+  eq(EX.pushFromPool(bob, WHEAT, 999).reason, "not_in_pool", "プールにある数を超えては戻せない");
+  const full = EX.pushFromPool(bob, WHEAT, 100);
+  eq(full.ok && full.moved, 0, "満杯なら入らない"); eq(full.left, 100, "入らなかった数が返る");
+  eq(EX.getPool(bob.id)[WHEAT], 100, "入らなかった分はプールに残る(消えない)");
+  cont.slots.fill(undefined);
+  const r = EX.pushFromPool(bob, WHEAT, 40);
+  eq(r.ok && r.moved, 40, "40個戻る"); eq(r.left, 0, "余りなし");
+  eq(EX.getPool(bob.id)[WHEAT], 60, "プールから40個減る");
+  eq(cont.slots.filter(Boolean).reduce((a, st) => a + st.amount, 0), 40, "シュルカーに入っている");
+  blocks.set(key("overworld", 20, 64, 0), undefined);
+  eq(EX.pushFromPool(bob, WHEAT, 10).reason, "unloaded", "チャンクが読み込まれていない間は戻せない");
+  eq(EX.getPool(bob.id)[WHEAT], 60, "戻せなかったらプールは動かない");
+  blocks.set(key("overworld", 20, 64, 0), bs2);
+  // 後の節に影響しないよう元へ戻す
+  cont.slots.splice(0, cont.slots.length, ...snap);
+  { const m = EX.getPool(bob.id); if (poolBefore > 0) m[WHEAT] = poolBefore; else delete m[WHEAT]; W.setDynamicProperty("bmh_ex_pool_" + bob.id, JSON.stringify(m)); }
 }
 
 // 6. 取り下げ・期限
@@ -344,7 +371,7 @@ eq(offers.length, 2, "プレイヤーの出品 + HRMHRM");
   eq(names("DIAMOND").includes("minecraft:diamond"), true, "英語(大文字)でも出る");
   eq(names("diamond_sword").includes("minecraft:diamond_sword"), true, "ID(アンダーバー付き)でも出る");
   eq(names("ﾀﾞｲﾔ").includes("minecraft:diamond"), true, "半角カナでも出る");
-  eq(EX.searchItems("ボート").length, 10, "ボートは木の種類ごとに10種"); eq(EX.searchItems("いかだ").length, 1, "竹のイカダはひらがなでも出る");
+  eq(EX.searchItems("ボート").length, 20, "ボートは木の種類ごとに10種 + チェスト付き10種"); eq(EX.searchItems("いかだ").length, 2, "竹のイカダはひらがなでも出る");
   eq(EX.searchItems("").length, 0, "空の検索語は空");
   eq(EX.searchItems("zzzz").length, 0, "合わない語は空");
   eq(EX.searchItems("の").length <= 40, true, "多い時は40件まで");

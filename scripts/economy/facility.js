@@ -3,13 +3,14 @@ import { getItemBasePriceExact } from "./village-pricing.js";
 import { getPriceLevel } from "./price-level.js";
 import { getPolicyParam } from "./policy.js";
 import { FACTORY_CONVERT_TABLE } from "../data/convert-data.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 施設とプール / Facilities & Pool  (dev/dispatch-spec.md)
 // ------------------------------------------
 // オーナーズクラブの派遣先。派遣は「履歴書を施設に送るだけ」で、完了すると施設の産出表から
-// 現物が出力先(sink)に入る。0.4.5 で使うのは HRMHRM の農場・鉱山・工場の3施設(sink: pool)だけ。
-// プレイヤー法人の施設(sink: container)は、operator.type: "company" の枠だけ用意してある。
+// 現物が出力先(sink)に入る。派遣先は、HRMHRM の農場・鉱山・工場(sink: pool)と、
+// 会社の保有施設(operator.type: "company"、sink: stock。economy/company-facility.js が提供する)。
 //
 // 産出量 = 賃金(ベース単位) × 派遣日数 × 産出係数(dispatch_output_ratio) ÷ 品目の基準価格(切り捨て、最低1個)
 //   品目の基準価格は価格エンジン(village-pricing.js)の値。新しい価格表は持たない。
@@ -17,13 +18,27 @@ import { FACTORY_CONVERT_TABLE } from "../data/convert-data.js";
 //   (pool_keep_per_item)を超えた分を、その時の売値(基準価格 × 掛率 × pool_sale_ratio)で換金して口座へ入れる。
 // ==========================================
 
-export const FACILITY_GENRES = ["farm", "mine", "factory"];
+// HRMHRM の3施設(農場・鉱山・工場)と、会社の保有施設(汎用倉庫・グリーンハウス・木工所・鉱山・港)。
+// 「鉱山」は HRMHRM の鉱山と会社の鉱山が同じジャンルに並ぶ。
+// 「雑用・清掃」は、建物のない会社への派遣(物は出ない。報酬はお金だけ)。
+export const FACILITY_GENRES = ["farm", "mine", "factory", "warehouse", "greenhouse", "woodshop", "port", "chores"];
 
 export const GENRE_NAMES = {
   farm: { ja: "農場", en: "Farm" },
   mine: { ja: "鉱山", en: "Mine" },
-  factory: { ja: "工場", en: "Factory" }
+  factory: { ja: "工場", en: "Factory" },
+  warehouse: { ja: "汎用倉庫", en: "General Warehouse" },
+  greenhouse: { ja: "グリーンハウス", en: "Greenhouse" },
+  woodshop: { ja: "木工所", en: "Woodshop" },
+  port: { ja: "港", en: "Port" },
+  chores: { ja: "雑用・清掃", en: "Chores & Cleaning" }
 };
+
+// 派遣先の段階(0.7.7):
+//   HRMHRM の施設      … 最初から建物がある扱い。派遣した人には、報酬のお金だけが戻る(物は出ない。産出はHRMHRMのプールへ)。
+//   雑用・清掃          … 建物のない会社へ。物は出ない。
+//   会社の保有施設      … 自社に建てて派遣すると、選んだラインの品が会社の在庫に出る。
+export const isPayOnly = (f) => !!f && (f.operator?.type === "hrmhrm" || f.genre === "chores");
 
 const M = (id) => "minecraft:" + id;
 const hrmhrm = { type: "hrmhrm", id: null };
@@ -59,7 +74,7 @@ export const FACILITIES = {
   }
 };
 
-// 施設の提供元(会社の仮想施設など)。company-facility.js が読み込み時に登録する。
+// 施設の提供元(会社の保有施設など)。company-facility.js が読み込み時に登録する。
 //   { get(id), list(genre), deposit(facility, itemId, count), onDispatch(event, facility, info), settle(accountId) }
 const providers = [];
 export function registerFacilityProvider(p) {
@@ -113,6 +128,7 @@ function pickWeighted(list) {
 // wageBase は履歴書の wage(ベース単位。グレード・レベル込み)。
 export function rollFacilityOutput(facility, wageBase, days) {
   if (facility.genre === "factory") return rollFactoryOutput(facility, wageBase, days);
+  if (facility.genre === "chores" || !facility.output?.length) return { itemId: null, count: 0 };
   const entry = pickWeighted(facility.output);
   const price = getItemBasePriceExact(entry.itemId);
   const value = wageBase * days * getPolicyParam("dispatch_output_ratio");
@@ -174,7 +190,7 @@ export function getPool() {
   try {
     const obj = JSON.parse(raw);
     return obj && typeof obj === "object" && !Array.isArray(obj) ? obj : {};
-  } catch (e) {
+  } catch (e) { noteError("economy/facility:getPool:L177", e);
     return {};
   }
 }
@@ -186,6 +202,7 @@ function savePool(pool) {
 // 施設の出力先に産出を入れる。sink が pool なら現物倉庫へ。
 export function depositToFacility(facility, itemId, count) {
   if (!(count > 0)) return false;
+  if (facility.sink?.type === "none") return true;
   if (facility.sink.type === "pool") {
     const p = getPool();
     p[itemId] = (p[itemId] ?? 0) + count;

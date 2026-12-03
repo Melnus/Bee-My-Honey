@@ -1,6 +1,7 @@
 import * as mc from "@minecraft/server";
 import { loreWithoutFreshness, isFreshEnoughForExchange, stackFreshness } from "./freshness-lore.js";
 import { DELIVERY_BY_TYPE, ENCHANT_DEFS, POTION_EFFECT_DEFS, bookKey, potionKey, variantParts } from "../data/variant-items-data.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 種類つきの品目の変換 / Variant Item Conversion  (data/variant-items-data.js)
@@ -21,7 +22,7 @@ export function isPlainStack(stack) {
     if (loreWithoutFreshness(stack).length) return false; // 鮮度の行(食品の鮮度システムが書く)は、説明文に数えない
     if ((stack.getComponent?.("minecraft:enchantable")?.getEnchantments?.() ?? []).length) return false;
     if ((stack.getComponent?.("minecraft:durability")?.damage ?? 0) > 0) return false;
-  } catch (e) { return false; }
+  } catch (e) { noteError("economy/variant-items:isPlainStack:L24", e); return false; }
   return true;
 }
 
@@ -50,7 +51,7 @@ export function stackKey(stack) {
       return def && level >= 1 && level <= def.maxLevel ? bookKey(id, level) : null;
     }
     return isPlainStack(stack) ? typeId : null;
-  } catch (e) { return null; }
+  } catch (e) { noteError("economy/variant-items:stackKey:L53", e); return null; }
 }
 
 function oneStack(key) {

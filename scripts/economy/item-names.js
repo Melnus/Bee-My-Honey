@@ -1,6 +1,7 @@
 import { variantName } from "../data/variant-items-data.js";
 import { EXTRA_ITEM_NAMES, prettyName } from "../data/item-names-extra.js";
 import { itemInfo } from "./exchange.js";
+import { vanillaNameJa } from "../data/vanilla-auto.js";
 
 // ==========================================
 // 品目の表示名 / Item Label  (2026-11-05 作者の改善案1)
@@ -21,6 +22,8 @@ export function itemLabel(itemId, lang) {
     if (info?.ja) return info.ja;
     const x = EXTRA_ITEM_NAMES[full.replace("minecraft:", "")];
     if (x) return x;
+    const v2 = vanillaNameJa(full); // 辞書にない minecraft: の品も、IDの形から名前を付ける
+    if (v2) return v2;
   }
   return prettyName(full);
 }
@@ -28,5 +31,5 @@ export function itemLabel(itemId, lang) {
 // 名前を持っているか(検算用。IDの生表示になっていないか)。
 export function hasLabel(itemId) {
   const sid = String(itemId); const full = sid.split("#")[0].includes(":") ? sid : "minecraft:" + sid;
-  return !!(variantName(full, "ja") || itemInfo(full)?.ja || EXTRA_ITEM_NAMES[full.replace("minecraft:", "")]);
+  return !!(variantName(full, "ja") || itemInfo(full)?.ja || EXTRA_ITEM_NAMES[full.replace("minecraft:", "")] || (full.startsWith("minecraft:") && vanillaNameJa(full)));
 }

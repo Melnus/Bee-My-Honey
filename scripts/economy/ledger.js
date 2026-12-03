@@ -1,4 +1,5 @@
 import { world, system } from "@minecraft/server";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // エメラルド発行台帳 / Emerald Ledger  (dev/sketch/sketch-inflation-economy.md 案1)
@@ -159,7 +160,7 @@ export function getAccountHistory(player) {
   try {
     const arr = JSON.parse(raw);
     return Array.isArray(arr) ? arr : [];
-  } catch (e) {
+  } catch (e) { noteError("economy/ledger:getAccountHistory:L162", e);
     return [];
   }
 }

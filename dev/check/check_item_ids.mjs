@@ -18,5 +18,19 @@ for (const f of ["data/mail-order-data.js", "data/fresh-market-data.js", "data/m
 // レシピ表: M("id") と "minecraft:id"。レコード(music_disc)は入手ペースの共通キーで、アイテムIDではない。
 const rec = read("data/pricing-recipes-data.js");
 check("data/pricing-recipes-data.js", [...all(rec), ...[...rec.matchAll(/\bM\("([a-z0-9_]+)"\)/g)].map((m) => "minecraft:" + m[1])].filter((i) => i !== "minecraft:music_disc"));
+// 使っている全IDを、公式のID一覧と突き合わせる(economy/id-audit.js: 取引リスト・レシピ・相場・通販・動物交易・食品・建材・労働・職能ライセンス・自動レシピが参照するID)。
+// 実行時の検査(bmh:itemcheck)と同じ関数。ブロック専用のID(ワールドに置くだけの物)は、アイテムの一覧にないので除く。
+{
+  globalThis.__stubWorld = globalThis.__stubWorld ?? { getDay: () => 1, getDynamicProperty() {}, setDynamicProperty() {}, getPlayers: () => [], beforeEvents: {}, afterEvents: {} };
+  const { register } = await import("node:module");
+  register("data:text/javascript," + encodeURIComponent(`export async function resolve(s,c,n){if(s.startsWith("@minecraft/"))return{url:"data:text/javascript,stub",shortCircuit:true};return n(s,c)} export async function load(u,c,n){if(u==="data:text/javascript,stub")return{format:"module",shortCircuit:true,source:"export const world=globalThis.__stubWorld;export const system={run(f){f()},runInterval(){},runTimeout(){},afterEvents:{scriptEventReceive:{subscribe(){}}}};export class ItemStack{};export const EnchantmentTypes={get(){}};export const ItemTypes={getAll:()=>[]};export const EquipmentSlot={};export const PlayerPermissionLevel={};"};return n(u,c)}`));
+  const A = await import(pathToFileURL(path.join(root, "economy/id-audit.js")).href);
+  const r = A.auditItemIds((id) => ids.has(id));
+  const BLOCK_ONLY = /^minecraft:(water|lava|fire|air|carrots|potatoes|pumpkin_stem|melon_stem|redstone_wire|unlit_redstone_torch|reeds)$/;
+  const badIds = r.bad.filter((b) => !BLOCK_ONLY.test(b.id));
+  if (badIds.length) { bad++; console.log("NG  存在しないID: " + badIds.map((b) => `${b.id} <- ${b.from}`).join(", ")); }
+  if (r.noNs.length) { bad++; console.log("NG  名前空間なしのID: " + r.noNs.map((b) => `${b.id} <- ${b.from}`).join(", ")); }
+  console.log(`    ID検品: ${r.checked}件を確認`);
+}
 console.log(bad === 0 ? "OK" : bad + " problem(s)");
 process.exit(bad ? 1 : 0);

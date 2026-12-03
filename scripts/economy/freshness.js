@@ -1,6 +1,7 @@
 import { world, system, ItemStack, EquipmentSlot } from "@minecraft/server";
 import { getLang, t } from "../i18n/lang.js";
 import { STR } from "../i18n/strings.js";
+import { prefOn } from "../common/prefs.js";
 import {
   FOOD_SHELF_LIFE_TICKS,
   TICKS_PER_DAY,
@@ -8,6 +9,7 @@ import {
   getFoodCategory
 } from "../data/food-data.js";
 import { LORE_MARK, HEX_LEN, TAIL_RE, freshnessPercent } from "./freshness-lore.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 食品の鮮度システム(在庫側): tick制・日単位スタンプ
@@ -112,7 +114,7 @@ function readNum(stack, prop) {
   try {
     const v = stack.getDynamicProperty(prop);
     return typeof v === "number" ? v : undefined;
-  } catch (e) {
+  } catch (e) { noteError("economy/freshness:readNum:L116", e);
     return undefined;
   }
 }
@@ -127,9 +129,7 @@ function readStamp(stack) {
       const all = m[1].replace(/§/g, "");
       return { age: parseInt(all.slice(0, HEX_LEN), 16), seen: parseInt(all.slice(HEX_LEN), 16) };
     }
-  } catch (e) {
-    // loreを読めないときは旧方式へ
-  }
+  } catch (e) { noteError("economy/freshness:readStamp:L130", e); /* loreを読めないときは旧方式へ */ }
   // 旧方式(動的プロパティ)で刻印済みの、スタックできないアイテムだけ引き継ぐ
   const age = readNum(stack, AGE_PROP);
   const seen = readNum(stack, SEEN_PROP);
@@ -149,7 +149,7 @@ function writeStamp(stack, age, seen, category, lang) {
   let current = [];
   try {
     current = stack.getLore() ?? [];
-  } catch (e) {
+  } catch (e) { noteError("economy/freshness:writeStamp:L151", e);
     return false;
   }
   const next = current.filter((l) => !l.startsWith(LORE_MARK)).concat(ours);
@@ -181,9 +181,7 @@ function collectSlots(player) {
   try {
     const off = player.getComponent("equippable")?.getEquipmentSlot(EquipmentSlot?.Offhand ?? "Offhand");
     if (off) slots.push({ mergeable: false, get: () => off.getItem(), set: (s) => off.setItem(s) });
-  } catch (e) {
-    // オフハンドを取得できない環境では、インベントリだけを対象にする
-  }
+  } catch (e) { noteError("economy/freshness:collectSlots:L184", e); /* オフハンドを取得できない環境では、インベントリだけを対象にする */ }
   return slots;
 }
 
@@ -289,11 +287,11 @@ function mergeStacks(entries, today, lang) {
 }
 
 function notifyRotted(player, rotted) {
-  if (rotted <= 0) return;
+  if (rotted <= 0 || !prefOn(player, "rot")) return;
   const msg = t(getLang(player), STR.freshnessRotted, rotted);
   try {
     player.onScreenDisplay.setActionBar(msg);
-  } catch (e) {
+  } catch (e) { noteError("economy/freshness:notifyRotted:L293", e);
     player.sendMessage(msg);
   }
 }

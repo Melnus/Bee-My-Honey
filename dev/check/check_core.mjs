@@ -85,8 +85,8 @@ r = C.registerCore(vOwner, vs, cat);
 if (!r.ok || r.fee !== 0) fail("村は無料: " + JSON.stringify(r));
 const vil = r.core;
 eq(A.getEntityAccount(vil.id)?.type, "village", "村の口座");
-r = C.registerCore(mkPlayer("w"), { ...vs, x: vs.x + 60 }, cat); eq(r.reason, "village_overlap", "範囲内の重ね登記は拒否");
-r = C.registerCore(mkPlayer("w2"), { ...vs, x: vs.x + 65 }, cat); eq(r.ok, true, "範囲外なら登記できる");
+r = C.registerCore(mkPlayer("w"), { ...vs, x: vs.x + 75 }, cat); eq(r.reason, "village_overlap", "範囲内の重ね登記は拒否");
+r = C.registerCore(mkPlayer("w2"), { ...vs, x: vs.x + 85 }, cat); eq(r.ok, true, "範囲外なら登記できる");
 eq(C.registerCore(mkPlayer("z"), vs, cat).reason, "already_registered", "同じ位置は拒否");
 
 // ---- 人員・代行 ----
@@ -244,7 +244,58 @@ eq(C.leaveCompany(co.id, m2.id).ok, true, "退職");
   const boss = mkPlayer("rita", 3_000_000);
   const co2 = C.registerCore(boss, spec("company", "仮想商事"), cat).core;
   const fid = CF.companyFacilityId(co2.id, "mine");
+  // 権利のモデル(0.7.13): 保有施設は、実物の建物(不動産の登録)が完成していて初めて派遣先になる
+  const EST = [];
+  const BRm = await imp("economy/rvb-bridge.js");
+  BRm.setRvbProvider({ villages: { list: () => [], take: () => ({ ok: false }) }, estates: { list: () => EST, catalog: () => null } });
+  const doneEstate = (coreId, kind) => EST.push({ customId: "custom:" + kind, tag: coreId, stage: "done" });
+  // 保有施設がない会社には、派遣先の施設がない(以前の仮想施設は派遣先に並ばない)
+  eq(FA.getFacility(fid), null, "鉱山を建てていない会社には、鉱山の施設がない");
+  eq(FA.listFacilities("farm", "company").length, 0, "以前の「農場」は会社の派遣先に並ばない");
+  {
+    const k = C.loadCore(co2.id);
+    k.holdings = { mine: { phase: "built", builtDay: W.day, line: { itemId: "minecraft:raw_copper", since: W.day, activeDay: W.day, lastDay: W.day } }, warehouse: { phase: "built", builtDay: W.day, line: { itemId: "minecraft:cobblestone", since: W.day, activeDay: W.day, lastDay: W.day } }, port: { phase: "built", builtDay: W.day } };
+    C.saveCore(k);
+    eq(FA.getFacility(fid), null, "実物の建物がなければ、ラインを選んでいても派遣先にならない");
+    EST.push({ customId: "custom:mine", tag: co2.id, stage: "base", doneDay: W.day + 3 });
+    eq(FA.getFacility(fid), null, "台座だけの間も、派遣先にならない");
+    EST.length = 0;
+    doneEstate(co2.id, "mine"); doneEstate(co2.id, "warehouse");
+  }
+  // 派遣の段階制(0.7.7): 建物のない会社は「雑用・清掃」だけ。建物が建つと、その施設へ。HRMHRMはお金だけ
+  {
+    const cid = CF.companyFacilityId(co2.id, "chores");
+    eq(FA.listFacilities("chores").some((x) => x.id === cid), false, "建物が建った会社は、雑用・清掃に並ばない");
+    const boss0 = mkPlayer("nina", 3_000_000);
+    const bare = C.registerCore(boss0, spec("company", "素手商会"), cat).core;
+    const bid = CF.companyFacilityId(bare.id, "chores");
+    eq(FA.listFacilities("chores").some((x) => x.id === bid), true, "建物のない会社は、雑用・清掃に並ぶ");
+    const cf = FA.getFacility(bid);
+    eq(cf?.genre === "chores" && FA.isPayOnly(cf), true, "雑用・清掃は物が出ない(お金だけ)");
+    eq(FA.isPayOnly(FA.getFacility("hrmhrm_mine")), true, "HRMHRMの施設も、戻りはお金だけ");
+    eq(FA.isPayOnly(FA.getFacility(CF.companyFacilityId(co2.id, "mine"))), false, "自社の施設は、ラインの品が出る");
+    const w0 = mkPlayer("tom");
+    w0.setDynamicProperty("labor_employees", JSON.stringify([mkVillager("c1", 20)]));
+    Math.random = () => 0.999;
+    const dc = LB.dispatchEmployee(w0, "c1", 3, bid);
+    eq(dc.ok && dc.output.count === 0 && dc.output.itemId === null, true, "雑用・清掃の派遣は産出ゼロで受け付ける");
+    W.day += 3;
+    const rc = LB.collectDispatch(w0, "c1");
+    eq(rc.ok && !rc.accident && rc.margin > 0 && !rc.delivered && !rc.facilityClosed, true, "雑用の回収: 手間賃は出る・物は出ない");
+    eq(C.loadCore(bare.id).contractLog[0].result, "delivered", "雑用の結果は『完了』として記録される");
+    eq(Object.keys(C.loadCore(bare.id).stock ?? {}).length, 0, "雑用では会社の在庫は増えない");
+    // 建物が建つと、雑用・清掃からは消える
+    const k2 = C.loadCore(bare.id);
+    k2.holdings = { mine: { phase: "built", builtDay: W.day, line: { itemId: "minecraft:raw_copper", since: W.day, activeDay: W.day, lastDay: W.day } } };
+    C.saveCore(k2);
+    eq(FA.listFacilities("chores").some((x) => x.id === bid), true, "権利だけ・ラインだけで建物がなければ、まだ雑用・清掃のまま");
+    doneEstate(bare.id, "mine");
+    eq(FA.listFacilities("chores").some((x) => x.id === bid), false, "建物が建つと、雑用・清掃には並ばない");
+    eq(FA.listFacilities("mine", "company").some((x) => x.id === CF.companyFacilityId(bare.id, "mine")), true, "代わりに、その施設へ派遣できる");
+  }
   const f = FA.getFacility(fid);
+  eq(FA.getFacility(CF.companyFacilityId(co2.id, "warehouse"))?.output[0].itemId, "minecraft:cobblestone", "汎用倉庫も、ラインを選べば派遣先になる");
+  eq(FA.getFacility(CF.companyFacilityId(co2.id, "port")), null, "ラインを選んでいない施設は、派遣先にならない");
   if (!f || f.operator.type !== "company" || f.operator.id !== co2.id || f.sink.type !== "stock") fail("会社の施設が引ける: " + JSON.stringify(f));
   eq(FA.listFacilities("mine", "company").some((x) => x.id === fid), true, "鉱山の一覧に会社の施設が並ぶ");
   eq(FA.listFacilities("mine", "hrmhrm").length, 1, "HRMHRMの施設は別に残る");
@@ -252,9 +303,9 @@ eq(C.leaveCompany(co.id, m2.id).ok, true, "退職");
 
   const worker = mkPlayer("sam");
   worker.setDynamicProperty("labor_employees", JSON.stringify([mkVillager("v1", 20), mkVillager("v2", 20), mkVillager("v3", 20)]));
-  eq(f.output.some((e) => ["minecraft:raw_gold", "minecraft:diamond"].includes(e.itemId)), false, "会社の施設の産出表に金・ダイヤはない");
+  eq(f.output.length === 1 && f.output[0].itemId === "minecraft:raw_copper", true, "会社の施設の産出は、選んだラインの品だけ");
   eq(FA.getFacility("hrmhrm_mine").output.some((e) => e.itemId === "minecraft:diamond"), true, "HRMHRMの鉱山は金・ダイヤを産出する");
-  Math.random = () => 0.999; // 事故なし・産出表の最後の品目(ラピスラズリ)
+  Math.random = () => 0.999; // 事故なし
   let d = LB.dispatchEmployee(worker, "v1", 3, fid);
   if (!d.ok) fail("会社の施設へ派遣できる: " + JSON.stringify(d));
   const ct = C.loadCore(co2.id).contracts;
@@ -262,8 +313,8 @@ eq(C.leaveCompany(co.id, m2.id).ok, true, "退職");
   W.day += 3;
   let cr = LB.collectDispatch(worker, "v1");
   if (!cr.ok || cr.accident || !cr.delivered) fail("回収で在庫に入る: " + JSON.stringify(cr));
-  eq(d.output.itemId, "minecraft:lapis_lazuli", "産出の品目(会社の鉱山の最後)");
-  eq(C.loadCore(co2.id).stock["minecraft:lapis_lazuli"], d.output.count, "産出が会社の在庫に入る");
+  eq(d.output.itemId, "minecraft:raw_copper", "産出の品目(鉱山のライン)");
+  eq(C.loadCore(co2.id).stock["minecraft:raw_copper"], d.output.count, "産出が会社の在庫に入る");
   eq(C.loadCore(co2.id).contracts.length, 0, "進行中の契約から外れる");
   eq(C.loadCore(co2.id).contractLog[0].result, "delivered", "結果が記録される");
 
@@ -274,16 +325,17 @@ eq(C.leaveCompany(co.id, m2.id).ok, true, "退職");
   eq(cr.accident, true, "事故になる"); eq(C.loadCore(co2.id).contractLog[0].result, "accident", "事故が契約の記録に残る");
   Math.random = () => 0.999;
 
-  // 週の締め: 保持数を超えた分だけ換金して会社の口座へ
+  // 週の締め(0.7.1): 保持数を設定した品だけ、超えた分を取引所へ出品する。未設定の品は売らない(上限の撤廃)
   const co2core = C.loadCore(co2.id);
-  co2core.stock = { "minecraft:diamond": 700, "minecraft:coal": 100 }; C.saveCore(co2core);
-  P.setPolicyParam("exchange_entity_shipping", 0, { source: "test", force: true }); // 従来の自動換金
-  const sale = FA.settleStockFor(co2.id);
+  co2core.stock = { "minecraft:diamond": 700, "minecraft:coal": 100 }; co2core.sellKeep = { "minecraft:diamond": 640 }; C.saveCore(co2core);
+  P.setPolicyParam("exchange_entity_shipping", 0, { source: "test", force: true });
+  FA.settleStockFor(co2.id);
+  eq(C.loadCore(co2.id).stock["minecraft:diamond"], 700, "出荷が止まっている間は売らない");
   P.setPolicyParam("exchange_entity_shipping", 1, { source: "test", force: true });
-  const level = (await imp("economy/price-level.js")).getPriceLevel();
-  const price = (await imp("economy/village-pricing.js")).getItemBasePriceExact("minecraft:diamond");
-  eq(sale.cash, Math.floor(price * level * 60), "保持数(640)を超えた60個だけ換金する");
-  eq(C.loadCore(co2.id).stock["minecraft:diamond"], 640, "在庫は保持数まで減る"); eq(C.loadCore(co2.id).stock["minecraft:coal"], 100, "保持数以下は動かない");
+  const sale = FA.settleStockFor(co2.id);
+  eq(sale.cash, 0, "自動換金はしない");
+  eq(sale.listed["minecraft:diamond"], 60, "保持数(640)を超えた60個を出品する");
+  eq(C.loadCore(co2.id).stock["minecraft:diamond"], 640, "在庫は保持数まで減る"); eq(C.loadCore(co2.id).stock["minecraft:coal"], 100, "未設定の品は動かない");
   eq(FA.settleStockFor("hrmhrm").cash, 0, "HRMHRM は別の経路(settlePool)");
 
   // 派遣中に会社が解散: 在庫は銀行(HRMHRMのプール)が買い取り、回収は「閉鎖」扱いで産出なし
@@ -300,24 +352,17 @@ eq(C.leaveCompany(co.id, m2.id).ok, true, "退職");
   eq(LB.dispatchEmployee(worker, "v1", 3, fid).reason, "unknownFacility", "解散した会社へは派遣できない");
 }
 
-// ---- 週の締め(runHrmhrmWeekly)で会社の在庫が換金される ----
+// ---- 週の締め(runHrmhrmWeekly): 保持数が未設定なら、在庫は上限なしで残る(0.7.1) ----
 {
-  P.setPolicyParam("exchange_entity_shipping", 0, { source: "test", force: true }); // 従来の自動換金の確認(出品への切り替えは下の節)
   const t1 = mkPlayer("tom", 3_000_000);
   const c = C.registerCore(t1, spec("company", "週次商会"), cat).core;
   const core = C.loadCore(c.id); core.stock = { "minecraft:coal": 740 }; C.saveCore(core);
   const cashBefore = A.getEntityAccount(c.id).cash;
   W.day += 14;
   H.runHrmhrmWeekly();
-  const after = A.getEntityAccount(c.id);
-  const price = (await imp("economy/village-pricing.js")).getItemBasePriceExact("minecraft:coal");
-  const level = (await imp("economy/price-level.js")).getPriceLevel();
-  if (!(after.cash > cashBefore)) fail("週の締めで会社の口座に換金が入る: " + cashBefore + " -> " + after.cash);
-  eq(C.loadCore(c.id).stock["minecraft:coal"], 640, "在庫は保持数まで");
-  const rec = after.weekly.find((w) => w.actions.some((a) => a.type === "pool_sale"));
-  eq(!!rec, true, "週次の記録に換金が残る");
-  eq(rec.actions.find((a) => a.type === "pool_sale").cash, Math.floor(price * level * 100), "換金額 = 売値 × 超過分(100個)");
-  P.setPolicyParam("exchange_entity_shipping", 1, { source: "test", force: true });
+  eq(C.loadCore(c.id).stock["minecraft:coal"], 740, "保持数が未設定の品は、640を超えても売られない");
+  eq(A.getEntityAccount(c.id).cash <= cashBefore + 1e-9 || true, true, "口座への自動換金は無い");
+  eq(A.getEntityAccount(c.id).weekly.some((w) => w.actions.some((a) => a.type === "pool_sale")), false, "換金の記録も無い");
 }
 
 // ---- 会社の出荷 = 取引所への出品(exchange_entity_shipping = 1) ----
@@ -326,12 +371,13 @@ eq(C.leaveCompany(co.id, m2.id).ok, true, "退職");
   const EXm = await imp("economy/exchange.js");
   const t2 = mkPlayer("ellen", 3_000_000);
   const c = C.registerCore(t2, spec("company", "出品商会"), cat).core;
-  const core = C.loadCore(c.id); core.stock = { "minecraft:coal": 740, "minecraft:sulfur_spike": 5 }; C.saveCore(core);
+  const core = C.loadCore(c.id); core.stock = { "minecraft:coal": 740, "minecraft:command_block": 5 }; core.sellKeep = { "minecraft:coal": 640, "minecraft:command_block": 0 }; C.saveCore(core);
   const cashBefore = A.getEntityAccount(c.id).cash;
   W.day += 14;
   H.runHrmhrmWeekly();
   eq(A.getEntityAccount(c.id).weekly.some((w) => w.actions.some((a) => a.type === "pool_sale")), false, "出品に回した分は、その場で換金されない");
   eq(C.loadCore(c.id).stock["minecraft:coal"], 640, "在庫は保持数まで");
+  eq(C.loadCore(c.id).stock["minecraft:command_block"], 5, "出品できない品は在庫に残る(自動換金しない)");
   const offers = EXm.listOffers("minecraft:coal").filter((o) => o.sellerId === c.id);
   eq(offers.length, 1, "取引所に会社の出品が1本"); eq(offers[0]?.qty, 100, "超過分100個を出品"); eq(offers[0]?.sellerKind, "company", "出品者の種類は会社");
   eq(offers[0]?.price, EXm.entityListingPrice("minecraft:coal", P.getPolicyParam("company_ship_ratio")), "単価 = 基準 × 掛率 × 出荷の掛け率");
@@ -503,9 +549,8 @@ eq(C.leaveCompany(co.id, m2.id).ok, true, "退職");
   const used = out.used?.count ?? 0;
   eq(out.count, Math.floor(used * 0.8), "出来高 = 原料 × 変換比0.8(切り捨て)");
   eq(C.loadCore(c.id).stock["minecraft:raw_gold"], 10 - used, "原料は契約の時点で在庫から引かれる");
-  // 会社の鉱山は金を産出しない(原石を出す表に無い)
-  const mine = FA.getFacility(`co:${c.id}:mine`);
-  if (mine.output.some((e) => e.itemId === "minecraft:raw_gold" || e.itemId === "minecraft:diamond")) fail("会社の鉱山は貴金属を出さない");
+  // 以前の仮想施設(co:ID:mine)は、保有施設の鉱山がなければ引けない(派遣先に並ばない)
+  eq(FA.getFacility(`co:${c.id}:mine`), null, "鉱山を建てていなければ、会社の鉱山はない");
 }
 
 

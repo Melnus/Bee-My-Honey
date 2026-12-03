@@ -105,6 +105,19 @@ for (const p of pb.PB_ITEMS) {
   if (perItemE < floor) sellInfo.push(`pb ${p.key}: 最悪日の買取 ${perItemE.toFixed(3)}E/個 < 床値 ${floor.toFixed(3)}E`);
 }
 
+// 8. 会社用の建物(汎用倉庫・グリーンハウス・木工所)の素材のうち、金で払う分の品目(0.7.0)。
+//    RVB の建物カタログ(基礎素材)から洗い出した、レシピ未登録だった品。価格を引いて、5の警告に載せる。
+const COMPANY_BUILDING_ITEMS = [
+  "waxed_copper_door", "waxed_copper_trapdoor", "waxed_copper_chest", "iron_bars", "iron_chain", "ladder", "campfire", "scaffolding",
+  "brick_block", "stone_bricks", "deepslate_bricks", "mud_bricks", "decorated_pot", "pearlescent_froglight", "bee_nest",
+  "brown_carpet", "white_wool_slab", "yellow_wool_slab", "grass_block", "moss_carpet", "mycelium", "soul_sand",
+  "crimson_fungus", "warped_fungus", "pink_petals", "wildflowers"
+];
+for (const id of COMPANY_BUILDING_ITEMS) {
+  const price = engine.getItemBasePriceExact("minecraft:" + id);
+  if (!(price > 0)) fail(`company building item ${id}: price=${price}`);
+}
+
 // 5. レシピ未登録(6の計算で出た警告も含めるため、最後に判定する)
 for (const w of warns) if (w.includes("no recipe")) fail(w);
 

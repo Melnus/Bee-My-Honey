@@ -1,4 +1,5 @@
 import { world } from "@minecraft/server";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // trade_pool (集計テンプレート) — 2形態
@@ -27,7 +28,7 @@ function readJson(key, fallback) {
   try {
     const v = JSON.parse(raw);
     return v ?? fallback;
-  } catch (e) {
+  } catch (e) { noteError("economy/trade-pool:readJson:L30", e);
     return fallback;
   }
 }

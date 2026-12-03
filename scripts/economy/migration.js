@@ -1,3 +1,4 @@
+import { scaleLoanArrays } from "./loan-store.js";
 import { world, system } from "@minecraft/server";
 import { getPriceLevel } from "./price-level.js";
 import { creditEmeralds, FLOW } from "./ledger.js";
@@ -70,9 +71,10 @@ export function convertPlayerAmounts(player, factor) {
     const delta = Math.round(bal * (factor - 1));
     if (delta > 0) { creditEmeralds(player, delta, FLOW.MIGRATION); converted++; }
   }
-  for (const key of ["cr_loan_balance", "cr_loan_weekly_payment", "loan_lent_amount", "cr_card_limit", "cr_card_balance", "cr_card_min_payment"]) {
+  for (const key of ["cr_loan_balance", "cr_loan_weekly_payment", "cr_loan_principal_left", "loan_lent_amount", "cr_card_limit", "cr_card_balance", "cr_card_min_payment"]) {
     count(scaleProp(player, key, factor));
   }
+  count(scaleLoanArrays(player, factor) > 0); // 0.7.0 以降の借入・貸付(配列)
   for (const key of Object.keys(STOCKS)) count(scaleProp(player, `acc_stock_bought_${key}`, factor));
   for (const key of Object.keys(CURRENCIES)) count(scaleProp(player, `acc_rate_${key}`, factor, 2));
   for (const key of Object.keys(FUTURES)) count(scaleProp(player, `fut_strike_${key}`, factor));

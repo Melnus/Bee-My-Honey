@@ -3,9 +3,173 @@
 All notable changes to Bee My Honey are listed here, newest first.
 
 - **Stable release:** 0.4.5
-- **Latest release:** 0.6.10
+- **Latest release:** 0.7.13
 
 Versions 0.1.1 to 0.3.3 were summarized from the project's development notes. 0.3.2 was an internal snapshot and was never released.
+
+---
+
+## 0.7.13 (building rights)
+
+Design: `dev/building-rights-sketch.md`. What a company holds is now the *right* to a building, and a facility only works once the physical building stands.
+
+### Changed
+- **Rights, base, then completion.** A company takes the right in the Facilities menu (the cash it pays is the price of the right). Fixing the spot with a bone block lays a **base** (one layer of stone bricks over the footprint) and pays the materials on the spot (reserved pool first, the rest by special order, as before). **3 days later** the building itself is built and the estate record goes from `stage: "base"` to `stage: "done"` (`estates/estates.js`: `finishStagedBuild`, `startEstateFinisher`). Only then does the facility become "built" and a production line can be set.
+- **Facilities no longer run without a building.** Production, line choice and dispatch to a company facility all require a completed building (`buildingDone` in `economy/holdings.js`). Facilities built before 0.7.13 without a physical building stop producing until the building is built. Estate records from 0.7.8 and earlier have no `stage` and count as done.
+- **Mine and port go through the same path.** A company president can build them on the company's right (reserved pool first, then special order). The estate record keeps `rights = { owner, shares }`: the owner company 50% and the village 50% for shared buildings (mine, port), 100% for company buildings. Donation (materials or money) stays as it was: it builds at once and is registered as a gift.
+- **The build site is locked while the base stands.** The whole footprint box (the base plus the space above it, up to the building's full size) refuses breaking, placing and explosions. A guard pass every 5 seconds re-lays missing base blocks and clears anything that got in anyway (Endermen and the like) in loaded chunks. Once the building is done there is no box lock, only the usual protection of the building's own blocks, so chests and the like can be placed inside.
+- **Plot layout (区画整備).** New "区画整備 (碁盤の目)" in the bone-block menu (1x1, 2x2 or 3x3 plots; `estates/plots.js`, stored in `bmh:districts`). Plots are 40x40, roads are 3-wide dirt paths, pitch 43. **The height is chosen by the player** (the form asks for Y, default 64 because river and sea water sit at Y=63): every plot and every road is levelled to that one height, mountains are cut (up to 30 blocks above) and valleys are filled (up to 20 blocks below), so a town never gets a hill of its own in the middle and a high-altitude town is possible. Step 1 scans (free): the grid is shifted (steps of 5, up to 25 blocks, less for 3x3) to the place with the most plots free of water and lava and within the cut/fill limits; areas near registered buildings and village bells (56 blocks) are never used. Step 2 shows the height and the fee (200 E per usable plot x price level) and then levels the plots, clears everything above them (trees, grass), makes the floor grass and lays the roads; road segments over water or beside unusable plots are skipped. A bone block placed inside a plot keeps the building near the bone but inside the plot; on a road it is refused. Nothing can be placed on a road (the block is removed and the item returned). Not yet: village / company scopes (the record only keeps the player's name).
+- **Plot layout: lumberjack and growing a town.** Before levelling, every log in a usable plot (plus its road margin) is chopped together with all the logs connected to it, also the parts that reach outside the plot, like a lumberjack mod (no drops; the leaves touching the logs are removed and the rest decays), so no floating trunks or branches are left. Plots near registered buildings and village bells are skipped and the grid is moved around them. When a bone block is used next to an existing town (within 60 blocks of its grid), the new plots are put on the same lattice and share the road band with the old ones, so the roads connect and the town grows from its origin; the height follows the existing town. Inside an existing town it is refused.
+- **Levelling (整地 40x40x40) now costs money** (200 E x price level, asked for before it starts).
+- **No overlapping builds.** Building is refused before payment when the footprint overlaps a live building (`footprintConflicts`), and `startCustomBuild` also refuses it as a second guard (the pool payment is refunded as for any failed build).
+- **Fix: mine could not be rebuilt after demolishing it.** The company holding kept `physical: true` after the building was destroyed, so the bone-block payment said "already built". `payBoneBuild` now resets a stale flag first (a payment made in the last 10 minutes is left alone, because the estate record is registered a little after payment).
+- **Fix: "cannot read property 'subscribe' of undefined" at load** (`basePlace`): this API version has no `beforeEvents.playerPlaceBlock`. The lock on building sites and roads now reverts the block from `afterEvents.playerPlaceBlock` and returns the item.
+- **Personal setting "chat usage guide" (default OFF).** The `[BMH]` tips shown on the left of the chat when you tap a bone block (and the welcome line at first spawn) are hidden by default. They can be turned on in Exchange > Customer service > Display settings (`pref guide`, `common/prefs.js`: items in `DEFAULT_OFF` default to hidden).
+- **Removed:** the legacy RVB migration (`common/legacy.js`, the transitional export pack and its check). 0.7.x was never distributed and only the author used it. The village registration no longer waits 30 seconds at world start.
+- **Removed:** the build undo that was added during 0.7.13 development (the structure-save approach). The consultant contract no longer tries to give a bed (the spawn egg is still given).
+- **Follow-up quests for trade licenses.** After the introductory quests (or when they are skipped), the Staff Service menu shows "★ Start Beekeeping" for Beekeeper license holders (2 bee spawn eggs) and "★ Start Dairy Farming" for Dairy & Livestock holders (2 each of cow, pig and chicken spawn eggs). Once per player. Add more in `BONUS_QUESTS` (`economy/tutorial-chain.js`).
+- If the completion build fails to place some cells, it is retried (up to 5 times) from the base stage instead of being left half-finished.
+- A building that is demolished or destroyed sends its facility back to "building": the right stays, production stops (no back pay for the idle days) and it can be rebuilt. The right cannot be given up after the base is laid.
+- The Facilities menu texts now say "right", "base laid (N days to completion)" and so on.
+
+### Not yet (the sketch lists them as later layers)
+- Selling rights, upkeep, dividends, and the lower limit for the village's share. The estate record already carries who holds what, so these are number-only layers on top.
+- The material tables for reservation and consumption (`HOLDING_KINDS_DATA.goods`) are still the folded tables; matching them exactly to each building's real material list is left for a later version.
+
+## 0.7.8 (greenhouse crops)
+
+### Fixed
+- Crops that are part of a building (the Greenhouse fields: wheat, carrots, potatoes, beetroot, stems, sugar cane, bamboo, nether wart, mushrooms and so on) are no longer protected, so they can be harvested and replanted. Farmland, dirt, mud and the rest of the building stay protected (`HARVESTABLE_CROPS` in `villages/villages.js`). Dev check: `dev/check/check_crop_protect.mjs`.
+
+## 0.7.7 (startup fixes, trade licenses, item-ID audit, dispatch tiers)
+
+### Fixed
+- Early-execution safety: the four places that read or wrote dynamic properties while the world was still loading (startup cleanup in `common/start.js`, the legacy check in `common/legacy.js`, `startRvbRuntime` in `common/tools.js`, and the dungeon ledger/sweep reads) now run after the world has loaded (`common/ready.js`, `onWorldReady`). While the legacy check is pending, new village registration stays paused.
+- Hero of the Village: the effect id now uses the `minecraft:` namespace (with the old names as fallbacks), and detection reads the player's effect list. Victory Day detection and the grant work again.
+
+### Added
+- `/scriptevent bmh:signs`: read-only report of the village board's four signs (expected position vs the block actually there).
+- Pay-with-money (special-order markup) for every building from the bone block, not only company and shared ones. Village structures and ordinary custom buildings offer "build with materials" or "build with money" (all materials at the special-order price). Needs every material to be priced.
+- **Trade licenses** (15 trades: beekeeper, dairy, farmer, woodworker, armorer, fisherman, fletcher, shepherd, mason, cartographer, librarian, cleric, leatherworker, weaponsmith, toolsmith). HRMHRM → License Center: 10-question trivia exam per trade (world-wide trivia about the trade, nothing specific to Japan, not in-game crafting), pass with 8; one attempt per trade per day. A license adds that trade's own daily quest under Staff Service → Trade License Jobs, with boosted pay (policy `trade_license_reward_mult`, default 1.5). Files: `economy/trade-license.js`, `ui/trade-license-menu.js`, `data/trade-license-data.js`, `data/trade-quiz-data.js`. Persisted keys: player `trade_licenses`, `trade_lic_try`.
+
+- Trade-license exam questions are now bilingual (ja/en) and are real-world trivia about each trade: `data/trade-quiz-en-data.js` mirrors the Japanese file question for question; the shuffle and the correct-answer positions are the same in both languages.
+- **Dispatch tiers.** HRMHRM facilities count as already built: dispatching there returns money only (no goods are shown or delivered to you; the output goes to the HRMHRM pool). A company with no usable building can only be sent "Chores & Cleaning" (new genre `chores`, no goods, wage only; `co:<id>:chores`). Once the company has built a facility and chosen its line, dispatch goes to that facility and the line's goods land in the company stock. The genre menu now explains the difference. Files: `economy/facility.js` (`isPayOnly`), `economy/company-facility.js`, `economy/labor.js`, `ui/labor-menu.js`.
+- **Data center blueprint** (`custom:datacenter`, 56x29x40) ported from RVB 0170 into `data/customs/datacenter.js` and registered in `data/customs/index.js`.
+- **Vanilla items fill in automatically.** Any `minecraft:` item now gets a price and a Japanese name even if it is not in the Exchange list: names from `data/vanilla-names-data.js`, prices from `data/vanilla-auto.js` (`autoRecipe`). About 1000 official items were added to the Exchange ("general" groups: dyed, copper, coral, wood, stone, gear, container, collectibles, nature, other; total 1483 ordinary items such as nautilus shell). Items added by a later game version are picked up at runtime from `ItemTypes.getAll()` (`economy/external-items.js`). Excluded: command blocks, spawn eggs, light blocks, infested blocks, barrier, banners, player heads and similar.
+- **Item-ID audit** (`economy/id-audit.js`): checks every ID used by recipes, markets, mail, mobs, catalog, food, pricing, labor, trade, the Exchange and building items against the game's item list. `/scriptevent bmh:itemcheck` prints the report; a warning is also logged about 30 seconds after startup if anything is wrong. Dev side: `dev/check/check_item_ids.mjs`.
+
+### Fixed (item IDs found by the audit)
+- Bedrock IDs that differ from Java: oak door/trapdoor/fence gate (`wooden_door`, `trapdoor`, `fence_gate`), cobblestone stairs (`stone_stairs`) and stone stairs (`normal_stone_stairs`), undyed shulker box, nether brick, end stone bricks (`end_bricks`) and light-gray glazed terracotta (`silver_glazed_terracotta`).
+
+### Changed
+- Removed leftovers of the emerald-block bell tap from the help text and comments; removed the unused string `coreComingSoon`.
+
+## 0.7.5 (docking cleanup, gift cards, warehouse from the bone block)
+Everything after the 0.7.3 test build.
+
+### Added (gift cards, replacing the cold wallet)
+
+- The Exchange's Intangibles counter issues and redeems gift cards (`economy/gift-card.js`, `ui/gift-card-menu.js`). Card text `name#123456789:amount`, paid in Honeycomb, no separate security code (the 9-digit number embeds a 4-digit check value; 3+ mismatches lock redemption for 10 min x (n-2), up to a day), once per world, not redeemable in the issuing world. Policy `gift_card_redeem` (1/0).
+- **Removed:** the cold wallet (story codes, secret words, network shared secret). Story codes issued earlier can no longer be imported.
+
+### Added (personal display settings, donors)
+
+- Exchange → Customer Service → "表示設定 (個人)": each player can hide the look-at hints (blue text), the build/grading progress bar, and spoilage notices. Stored per player; server market settings are untouched (`common/prefs.js`).
+- Village meeting hall lists donors: whoever paid for a shared slot (mine/port) with their own money.
+
+- Owners' Club dispatch destinations: a company's built holdings (General Warehouse / Greenhouse / Woodshop / Mine / Port) are now the dispatch destinations, once a production line is chosen; dispatched output is the line's item (wage x days x output ratio / item price). The old per-company virtual Farm / Mine / Factory are no longer listed (dispatches already under way still finish). HRMHRM's Farm / Mine / Factory are unchanged. Mine appears under one "鉱山" genre for both.
+- Exchange: new group "建材・建築ブロック" (General → last group). Slabs, stairs, fences, doors, trapdoors, signs and stripped logs for all 10 wood types, stone families (bricks, polished, deepslate, blackstone, mud, brick; slab/stairs/wall) and misc building items (glass pane, iron bars, ladder, ...). Priced from recipes (only where no recipe existed). Data: `data/building-items-data.js`. Items from the buildings' palettes no longer show as English names or unpriced.
+- Village warehouse: the 4th wall sign ("クエスト") opens that village's request screen (`ui/village-sign.js`). The sign no longer opens the edit screen.
+
+- Gift cards for devices that cannot copy: the card is also echoed to chat, shown with a hand-copy layout (`name#12345-6789:400`), and the last 20 issued cards can be viewed again in the shop ("発行したカードを見る"). Redemption accepts hand-written variants (spaces/hyphen in the number, commas in the amount, any letter case in the name).
+
+### Changed (cleanup)
+
+- Removed the emerald-block bell tap. Dormant villages now resume by themselves when villagers return; the warehouse is built from the bone block.
+- Building data moved from `estates/customs.js` to `data/customs/` (one file per building, list in `index.js`). `customs.js` keeps only rotation and material tally.
+- Comments and version notes were unified for the merged pack (old per-version tags removed).
+
+### Added (village warehouse from the bone block)
+- The bone block menu has "村の倉庫 (第一段階)": it lays the 6x6 pad around the bone block, syncs with the nearby bell (24 m) and registers the same house / pad / container slots as before. Later stages advance daily and add chest slots as before. No villager count is required.
+
+### Changed (registrations and names)
+- Destroyed buildings (mace, levelling) keep their record with `status: "destroyed"` (shown as 「○○【破棄】」) instead of being deleted. They no longer protect land, count as mines/ports, or give building bonuses. A rebuild gets a new id. Applies to estates and village structures.
+- Developer commands moved from `rvb:` to `bmh:` (`bmh:help`, `bmh:village`, `bmh:place`, …) and chat tags from `[RVB …]` to `[BMH …]`. The RVB version display is gone. Saved keys stay `rvb:*` so old worlds load.
+
+### Changed (village warehouse → village pool, 0.7.5)
+- The village storehouse (蔵, `core.stock`) is the village pool. The RVB warehouse and nearby chests are now an intake: at the weekly close, items that were already there at the previous close are moved into the pool (tradable items only, up to the storehouse cap) and then processed/shipped like any other stock. Items placed in between wait for the next close. Chunk not loaded: retried from a saved queue. The separate warehouse sale and the `village_warehouse_keep_ratio` policy are removed.
+
+### Changed (docking cleanup, 0.7.5)
+- Company build entry is a function call now: `estates.buildCompany(req, cb)` through `economy/rvb-bridge.js`. The `rvb:build_company` scriptevent and the `rvb:last_build` DP are gone (the startup cleanup of `rvb:last_build` stays for old saves).
+- One village range for everything: `VILLAGE_RANGE_XZ = 80`, `VILLAGE_RANGE_Y = 40` in `common/config.js` (site scan, warehouse nearby chests, job-block scan, headcount box, village overlap check). Before: 80/40 in RVB and 64/32 in BMH.
+- Terrain recording before building is removed (`captureVolumeGen`, `captureBoxGen`, `captureAboveGen`, `holeFillGen`). Demolition is the existing levelling only; only the estate record is kept. The area above a new building is still cleared, without recording it.
+- Village production is no longer counted twice. A village with a built warehouse (RVB) is produced by its villagers into the warehouse chests; at the weekly close the chest contents are taken into the pool and listed on the Exchange as the village's products. BMH job-block recipes, input buying and input quests are off for those villages and unchanged for villages without a warehouse.
+
+### Added (build from the bone block, 0.7.5)
+- Company buildings (warehouse / greenhouse / woodshop) can be built right at the bone block: the company pool (reserved materials and stock) is used first, the rest is bought as a special order (markup) from the company account; if the facility was not started yet, the start cost is paid from the company too. President only. Same request id is idempotent; a failed build gives the materials back (money stays).
+- Shared buildings (mine / port) can be paid with the builder's own money at the special-order price (`mail_order` spend, refunded if the build fails) instead of materials; the builder's name is stored as `donor` on the estate record (寄贈).
+
+### Fixed (found by the error log, 0.7.5)
+- Hole fill after building never worked: `permToData` read `permutation.typeId` (does not exist; it is `type.id`), so every recorded cell had an undefined block type. Fixed.
+- Reading below the world floor when a build's footprint goes under y=-64 is now skipped (recorded as air) instead of throwing per cell.
+- `setActionBar` inside the `beforeEvents` handler of the bone-block menu moved into `system.run` (restricted execution).
+
+## 0.7.3 (special orders and company deposits)
+
+### Added (legacy RVB records, 0.7.3)
+- `common/legacy.js`: carries the old RVB registrations (warehouses, estates, structures, undo/ledger keys `rvb:*`) over to the merged pack. Key names are unchanged, so if the old values are visible nothing needs to move. If they are not (dynamic properties kept per add-on), a transitional exporter pack (`dev/legacy-export/`, old RVB add-on ID, version 0.1.71) sends them by scriptevent and BMH stores them. Village registration and merging are held for up to 30 seconds while waiting. `/scriptevent bmh:legacy status|force`.
+
+- Holdings: when the Exchange has no stock of a build material, the missing materials can be special-ordered for money at a markup (base price x price level x `special_order_markup`, default 2). The cost leaves the company account; the screen shows the quote.
+- Transfers: the recipient list now also shows the companies you preside over. Depositing into your own company has no fee and no daily limit (recorded as `transfer_out`; the company's account tracks `ownerInjection`).
+- RealisticVillager for BMH (RVB 0.1.70) is merged into this add-on: its 4,200-line main.js is split into two folders: `scripts/estates/` (real estate: buildings, registration, grading, mine, port, elevator, build menu, catalog) and `scripts/villages/` (villages: warehouse, stock and nearby chests, jobs, village data), plus `scripts/common/` (commands, tools, config, startup in `common/start.js`; startup order unchanged). Each folder has an `index.js` entry that the rest of BMH reaches through `economy/rvb-bridge.js` (`villages.list/take`, `estates.list/catalog`), its structures and dimensions are in the pack root. A separate RVB pack is no longer needed (remove it from the world to avoid duplicates). Requires Minecraft 1.26.50 or later.
+- Full integration: there is no handshake, version check or property-based hand-over any more. BMH calls RVB through four functions (`getVillages`, `getEstates`, `getCatalog`, `takeFromVillage`, handed over in `economy/rvb-bridge.js`), and RVB calls BMH directly for the preparation pool (`buildPoolsDoc`, `handlePoolPay`, `handlePoolRefund`). Removed: `rvb:hello`, `rvb:take`, `bmh:pool_pay`, `bmh:pool_refund` events and the `rvb:villages`, `rvb:estates`, `rvb:catalog`, `rvb:version`, `rvb:take_result`, `rvb:take_done`, `rvb:buy_request`, `bmh:pools`, `bmh:pool_result` properties (old copies are cleared on startup to free world-property space). Warehouse sales retry (up to ~30 min) when the chunk is not loaded.
+- Error visibility: about 400 places that silently swallowed errors (`catch {}`) now record them with `noteError(where, e)` (`scripts/diag/errors.js`) without changing behavior. In game: `/scriptevent bmh:errors` lists them by count (`all`, `expected`, `clear`). New `dev/errcheck/` tools find undeclared names, bad imports, startup failures and silent catches; two of them run inside `run-all`.
+- Village warehouse: once the warehouse is built, chests, trapped chests and barrels within the village range (+-64 horizontally, +-32 vertically of the bell) also count as village assets and can be sold on the Exchange. Shulker boxes are never counted.
+- Packaging: the add-on is now delivered as a single `.mcpack` (Minecraft 1.26.50 enforces the .mcaddon/.mcpack distinction; this add-on holds one pack).
+- The village bell core's storehouse screen lists the village warehouse (RVB's bell-side warehouse). Mine and port bills now match RVB 0.1.70 structures.
+
+---
+
+## 0.7.0 (stock management, in progress)
+
+- Village bell core: the storehouse screen now also lists the village warehouse (all chests in the village range as published by RVB; shulker boxes excluded on the RVB side) with its value.
+
+- Holdings: mine and port material bills and base values now come from RVB 0.1.70 structures (no longer provisional).
+
+### Changed
+- Company stock no longer has a per-item cap, and the weekly auto-cash of surplus is gone. Each item is only sold if the president sets a **keep count** in Inventory; whatever exceeds it is listed on the Exchange at the weekly close (same rules as before: `company_ship_ratio`). Items that cannot be listed stay in stock. HRMHRM's own pool is unchanged.
+
+### Changed (loans)
+- Players can now hold **any number of loans and lendings at once**, limited by their means instead of a single slot. Borrowing: (net assets − outstanding loan balance) × `loan_borrow_asset_ratio`, counted on the total (the first bank loan still only needs screening). Lending: assets × `loan_lend_asset_ratio` − principal already lent. Applies to bank loans, requests on the board and lending to NPC borrowers.
+- A borrower with an overdue loan cannot borrow more (bank or board), and lenders cannot fill their requests. A loan 4 weeks overdue is cancelled on its own; other loans stay.
+- Early repayment now asks **which loan** to repay (the manage screen lists every loan and lending).
+- Storage moved to JSON arrays (`cr_loans`, `loan_lends`, see `economy/loan-store.js`). Old single-loan data is converted automatically the first time it is read. Village/company requests are still one at a time.
+
+### Added (RVB link, for RealisticVillager 0.1.70)
+- BMH now publishes the company **preparation pool** (`bmh:pools`: the materials reserved by each company's facilities) and handles RVB's `bmh:pool_pay` / `bmh:pool_refund`: when the president builds a Warehouse, Greenhouse or Woodshop with the bone block, the reserved materials are consumed (idempotent by request id; a failed build is refunded once). Physical builds raise that facility's output (RVB marks the building with the company id).
+- **Village warehouse**: at the weekly close, a village sells part of its RVB warehouse (the chests near the bell) on the Exchange under the village's name, with the same rules as the existing village shipping. Half of each item stays (`village_warehouse_keep_ratio`). Requests go one at a time through `rvb:take`; partial results are accepted.
+- Nothing happens in worlds without RVB. BMH asks RVB to refresh its data (`rvb:hello`) half a day at a time.
+
+### Added (Owners Club)
+- **Plan a Project**: pick a facility, a headcount and 3 or 7 days; idle villagers are dispatched automatically from the top of the list (registration order). If there are not enough idle villagers, as many as possible go.
+- **Complete All**: appears when dispatches have finished; collects everyone at once (margin, accident compensation and deliveries are summed into one message). Per-villager dispatch and collection still work.
+
+### Added (Facilities)
+- Company core → **Facilities** (was "coming soon"): five facilities (General Warehouse, Greenhouse, Mine, Woodshop, Port). The president invests company funds, general materials (logs, stone, glass...) are **reserved from stock** (or bought on the Exchange), and construction takes 3 days. After that a production line (category → item) is chosen; it starts after 3 days and produces `wage x output ratio / item price` per day (min 1) into stock. Crafted items consume their recipe materials from stock. Switching a line takes 7 days and costs a share of the facility value. Cancelling returns a third of the funds; reserved materials are lost.
+- Reserved materials cannot be sold or auto-shipped. Physical builds (RVB, via `rvb:estates`) add an output bonus; mine and port use the shared village buildings. New policy parameters: `holding_cancel_refund`, `holding_switch_cost_ratio`, `holding_physical_bonus`.
+- All coefficients (use value, bonus, switch cost, provisional mine/port bills) are initial values.
+
+### Added
+- Exchange pool items can be **returned to your private shulker** (Ship → Pool → pick an item → Return to private shulker). Whatever does not fit stays in the pool. The item page now opens for every pooled item, including ones without a market price.
+- Inventory (companies): president-only **Set keep counts** and **List on the Exchange now** (choose an item and a quantity).
+
+## 0.7.0
+
+### Added
+- **Prices for the building materials of company buildings.** 26 items that had no recipe, and so fell back to the generic 0.188E gathering price, now have a price that follows similar items. They are the materials of the three company buildings (warehouse, greenhouse, woodshop) that are paid for with company funds rather than stocked as goods: stone, deepslate and mud bricks, brick blocks, decorated pots, iron bars and chains, waxed copper doors, trapdoors and chests, ladders, campfires, scaffolding, moss and wool carpets, wool slabs, grass blocks, mycelium, soul sand, fungi, petals, bee nests and froglights.
+  - Craftable items use the vanilla recipe (e.g. iron bars: 6 iron ingots for 16; mud bricks: packed mud, which is mud plus wheat). Colour variants share one recipe; waxed copper is the unwaxed item plus one honeycomb.
+  - Provisional (see `dev/guide/pricing-settings.md` section 5): the copper chest recipe, wool slabs, bee nests and froglights (16 per day).
+- `check_pricing.mjs` item 8 lists these items and fails if one of them has no recipe again.
 
 ---
 

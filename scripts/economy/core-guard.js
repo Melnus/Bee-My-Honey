@@ -11,10 +11,11 @@ import { sellStockFor } from "./entity-stock.js";
 import { postEntityRequestIfShort, entityShortage } from "./loan-market.js";
 import { reservedCash } from "./village-demand.js";
 import { coreNamePair } from "../i18n/names.js";
-import { stockValue } from "./company-facility.js"; // 会社の仮想施設を、施設の提供元として登録する
+import { stockValue } from "./company-facility.js"; // 会社の保有施設を、派遣先(施設の提供元)として登録する
 import { detectRegion } from "../data/village-regions.js";
 import { scanJobBlocks, recordJobs, needsJobScan } from "./village-jobs.js";
 import { startRegister, openCoreMenu, countNearby, broadcast } from "../ui/core-menu.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // コアブロックの固定とイベント / Core Block Guard  (dev/corporate-template-spec.md 第3章)
@@ -29,14 +30,14 @@ const SAC = "minecraft:glow_ink_sac";
 const PATROL_TICKS = 200;
 
 function blockOf(core) {
-  try { return world.getDimension(core.dimId).getBlock({ x: core.x, y: core.y, z: core.z }); } catch (e) { return undefined; }
+  try { return world.getDimension(core.dimId).getBlock({ x: core.x, y: core.y, z: core.z }); } catch (e) { noteError("economy/core-guard:blockOf:L32", e); return undefined; }
 }
 
 function restore(core, blk) {
   try {
     const perm = core.states && Object.keys(core.states).length ? BlockPermutation.resolve(core.blockType, core.states) : BlockPermutation.resolve(core.blockType);
     blk.setPermutation(perm);
-  } catch (e) {
+  } catch (e) { noteError("economy/core-guard:restore:L39", e);
     blk.setType(core.blockType);
   }
   broadcast(STR.coreRestored, (l) => coreName(core, l));

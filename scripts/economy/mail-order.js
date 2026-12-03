@@ -12,6 +12,7 @@ import {
 import { AD_COPY } from "../data/market-data.js";
 import { getLang, t } from "../i18n/lang.js";
 import { STR } from "../i18n/strings.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 郵便販売・クレジットカード / Mail Order & Credit Card
@@ -202,10 +203,10 @@ function spawnDeliveryParrot(player) {
     const doesTrick = Math.random() < 0.3;
     player.sendMessage(t(lang, doesTrick ? STR.primeParrotTrick : STR.primeParrotArrive));
     if (doesTrick) {
-      try { player.dimension.playSound("mob.parrot.imitate.enderman", player.location); } catch (e) {}
+      try { player.dimension.playSound("mob.parrot.imitate.enderman", player.location); } catch (e) { noteError("economy/mail-order:spawnDeliveryParrot:L205", e); }
     }
     system.runTimeout(() => {
-      try { parrot.remove(); } catch (e) {}
+      try { parrot.remove(); } catch (e) { noteError("economy/mail-order:(コールバック: runTimeout):L208", e); }
     }, 200);
   } catch (e) {
     console.warn("[BeeMyHoney] Failed to spawn delivery parrot: " + e);

@@ -1,6 +1,6 @@
 // 取引所のメニュー(ui/exchange-menu.js)の検算スクリプト(Node 20+)。フォームはスタブで、決めた順に答えを返す。
 //   node dev/check/check_exchange_menu.mjs scripts      (パックのルートで実行)
-// 一覧→品目→購入(HRMHRM・カード払い)→入荷 / 出荷(取り込み→出品→取り下げ) / 無形資産(準備中) / 入荷一覧
+// 一覧→品目→購入(HRMHRM・カード払い)→入荷 / 出荷(取り込み→出品→取り下げ) / 無形販売所(ギフトカード) / 入荷一覧
 import { register } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -65,10 +65,10 @@ const eq = (a, b, m) => { if (a !== b) fail(`${m}: ${a} vs ${b}`); };
 eq(M.exItemName("ja", WHEAT), "小麦", "小麦の日本語名(取引リストから)");
 eq(M.exItemName("en", "minecraft:some_odd_item"), "Some Odd Item", "未知の品はIDを整形");
 
-// 1. トップ → 物品別リスト → 無形資産(準備中)で戻る
+// 1. トップ → 物品別リスト → 無形販売所(ギフトカード)で戻る
 await run(() => { globalThis.__script.push(pick(0), pick(3), { canceled: true }, { canceled: true }); M.openExchangeMenu(alice); });
 ok(globalThis.__shown[0].buttons.length === 9, "トップのボタンは9つ(物品別/検索/出荷/入荷/オススメ/カスタマー/リーガル/カレンダー/閉じる)");
-ok(alice.msgs.some((m) => m.includes("準備中") || m.includes("coming soon")), "無形資産は準備中と出る");
+ok(globalThis.__shown.some((f) => (f.buttons ?? []).some((b) => String(b).includes("ギフトカード") || String(b).includes("gift card"))), "無形販売所(ギフトカード)が開く");
 
 // 2. 購入: 生鮮 → 農作物 → 小麦 → 購入画面 → 数量 → 確認 → 専用シュルカー未登録で入荷一覧に残る
 alice.msgs.length = 0;
@@ -161,7 +161,7 @@ eq(EX.getPool("a1")[WHEAT], 50, "取り込んだ50個がプールにある");
 const cap = EX.referencePrice(WHEAT);
 const b2 = bal(alice);
 await run(() => {
-  globalThis.__script.push(pick(2), pick(1), pick(0), modal("30", String(Math.max(1, cap - 0))), pick(0), { canceled: true }, { canceled: true });
+  globalThis.__script.push(pick(2), pick(1), pick(0), pick(0), modal("30", String(Math.max(1, cap - 0))), pick(0), { canceled: true }, { canceled: true });
   M.openExchangeMenu(alice);
 });
 const mine = EX.listMyListings("a1");
@@ -171,7 +171,7 @@ ok(bal(alice) < b2, "輸送費が引かれる");
 eq(EX.getPool("a1")[WHEAT], 20, "プールは20個に減る");
 // 上限超えの値段は出品されない
 await run(() => {
-  globalThis.__script.push(pick(2), pick(1), pick(0), modal("5", String(cap + 1)), { canceled: true }, { canceled: true }, { canceled: true });
+  globalThis.__script.push(pick(2), pick(1), pick(0), pick(0), modal("5", String(cap + 1)), { canceled: true }, { canceled: true }, { canceled: true });
   M.openExchangeMenu(alice);
 });
 eq(EX.listMyListings("a1").length, 1, "上限超えは出品されない");

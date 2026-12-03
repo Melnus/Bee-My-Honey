@@ -1,15 +1,18 @@
 import { world } from "@minecraft/server";
 import { scaleE, scaleEInt } from "./price-level.js";
 import { creditEmeralds, debitEmeralds, FLOW } from "./ledger.js";
-import { getAccount, getTotalNetWorth } from "./bank.js";
+import { getAccount } from "./bank.js";
 import { getPolicyParam } from "./policy.js";
 import { getLenderRate, getRepayProbability } from "./rates.js";
 import { getCreditScore, clearOverdue } from "./credit.js";
-import { LOAN_TIERS, termWeeks, hasActiveLoan, hasActiveLending, registerP2pHooks } from "./loan.js";
+import { LOAN_TIERS, termWeeks, hasActiveLoan, hasOverdueLoan, addP2pLoan, playerAssets, borrowLimit, lendLimit, registerP2pHooks } from "./loan.js";
+import { getLends, saveLends, lendLabel } from "./loan-store.js";
+export { playerAssets, borrowLimit, lendLimit };
 import { getEntityAccount, saveEntityAccount, registerDeleteHook, queueIntervention } from "./account.js";
 import { getProfile } from "./entity-ops.js";
 import { getLang, t } from "../i18n/lang.js";
 import { STR } from "../i18n/strings.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 借入依頼の掲示板 / Loan Request Board  (dev/loan-market-spec.md)
@@ -18,7 +21,8 @@ import { STR } from "../i18n/strings.js";
 //   依頼 = { id, kind: "player"|"village"|"company", bid(借り手のID), bname{ja,en}, amount, weeks, rate, prob, day }
 //   依頼は掲示から7日以上たった最初の週の締めで消える(7〜13日)。
 //   村・会社の依頼が消えて、なお現金が運用の下限を割っているなら、介入案件(loan_unfilled)として清算手続きへ進む。
-// 貸す側のスロットは既存と同じ(同時に1件)。借りた側は cr_loan_* を銀行のローンと共用し、cr_loan_lender に貸し手IDが入る。
+// 貸す件数・借りる件数に枠は無い(0.7.0)。資産に応じた余力(loan.js の borrowLimit / lendLimit)の範囲で何件でも。依頼の掲示は1人1件ずつ。
+// 借りた側は銀行のローンと同じ配列(loan-store.js)に入り、lender に貸し手IDが入る。
 // 貸し手へのお金(返済・完了の通知)は、オフラインなら郵便受け(bmh_loan_mail)に入り、次のログインで届く。
 // お金の動きは p2p_* の台帳カテゴリ(市場のグループ。発行でも回収でもない)。銀行のローンとは混ぜない。
 // ==========================================
@@ -39,7 +43,7 @@ const label = (n, lang) => (lang === "en" ? n.en || n.ja : n.ja || n.en);
 function readJson(key, fallback) {
   const raw = world.getDynamicProperty(key);
   if (typeof raw !== "string") return fallback;
-  try { return JSON.parse(raw); } catch (e) { return fallback; }
+  try { return JSON.parse(raw); } catch (e) { noteError("economy/loan-market:readJson:L45", e); return fallback; }
 }
 const writeJson = (key, v) => world.setDynamicProperty(key, JSON.stringify(v));
 const findOnline = (id) => world.getAllPlayers().find((p) => p.id === id);
@@ -56,14 +60,7 @@ export function playerTerms(player, tierIndex) {
   return loanTerms(LOAN_TIERS[tierIndex], getRepayProbability(getCreditScore(player)));
 }
 
-// ---------- 資産額による上限 ----------
-// 借りられる額 = 借り手の純資産(口座・外貨・株 − 借入) × loan_borrow_asset_ratio
-// 貸せる額     = 貸し手の資産(口座・外貨・株) × loan_lend_asset_ratio(全財産を貸し込めない)
-export function playerAssets(player) {
-  return Math.max(0, getTotalNetWorth(player) - (player.getDynamicProperty("cr_loan_balance") ?? 0));
-}
-export const borrowLimit = (player) => Math.floor(playerAssets(player) * getPolicyParam("loan_borrow_asset_ratio"));
-export const lendLimit = (player) => Math.floor(getTotalNetWorth(player) * getPolicyParam("loan_lend_asset_ratio"));
+// ---------- 資産額による上限(計算は loan.js。ここは依頼できる段の絞り込み) ----------
 // いま依頼できる段(LOAN_TIERS の添字)
 export function availableTiers(player) {
   const limit = borrowLimit(player);
@@ -92,7 +89,7 @@ function pushRequest(req) {
 
 export function postPlayerRequest(player, tierIndex) {
   if (!LOAN_TIERS[tierIndex]) return { ok: false, reason: "bad_tier" };
-  if (hasActiveLoan(player)) return { ok: false, reason: "already_active" };
+  if (hasOverdueLoan(player)) return { ok: false, reason: "overdue" };
   if (findOwnRequest(player.id)) return { ok: false, reason: "already_posted" };
   const tm = playerTerms(player, tierIndex);
   const limit = borrowLimit(player);
@@ -144,32 +141,23 @@ export function postEntityRequestIfShort(core, acct, reserved = 0, assets = 0) {
 // ---------- 貸す ----------
 function setLending(lender, r, tm) {
   const nm = nameOf(r.bname);
-  lender.setDynamicProperty("loan_lent_active", 1);
-  lender.setDynamicProperty("loan_lent_amount", tm.amount);
-  lender.setDynamicProperty("loan_lent_weeks_left", tm.weeks);
-  lender.setDynamicProperty("loan_lent_original_weeks", tm.weeks);
-  lender.setDynamicProperty("loan_lent_rate", tm.rate);
-  lender.setDynamicProperty("loan_lent_prob", Math.round(tm.prob * 100));
-  lender.setDynamicProperty("loan_lent_name", nm.ja);
-  lender.setDynamicProperty("loan_lent_name_en", nm.en);
-  lender.setDynamicProperty("loan_lent_p2p", 1);
-  lender.setDynamicProperty("loan_lent_lid", r.id);
-  // 期間+猶予を過ぎても完了の知らせが無ければ、貸し倒れとして閉じる(借り手が来なくなっても貸し手のスロットが固まらない)
-  lender.setDynamicProperty("loan_lent_due_week", Math.floor(today() / 7) + tm.weeks + getPolicyParam("loan_lend_grace_weeks"));
+  const lends = getLends(lender);
+  lends.push({
+    amount: tm.amount, weeksLeft: tm.weeks, origWeeks: tm.weeks, rate: tm.rate, prob: Math.round(tm.prob * 100),
+    name: nm.ja, nameEn: nm.en, p2p: true, lid: r.id,
+    // 期間+猶予を過ぎても完了の知らせが無ければ、貸し倒れとして閉じる(借り手が来なくなっても貸付が残り続けない)
+    dueWeek: Math.floor(today() / 7) + tm.weeks + getPolicyParam("loan_lend_grace_weeks")
+  });
+  saveLends(lender, lends);
 }
 
-// 貸している相手の名前(表示する言語で)
-export function lentLabel(player, lang) {
-  const ja = player.getDynamicProperty("loan_lent_name") ?? "";
-  const en = player.getDynamicProperty("loan_lent_name_en");
-  return lang === "en" && en ? en : ja;
-}
+// 貸している相手の名前(表示する言語で)。lend は getLends の1件
+export const lentLabel = (lend, lang) => lendLabel(lend, lang);
 
 export function fillRequest(lender, id) {
   const list = getRequests();
   const r = list.find((x) => x.id === id);
   if (!r) return { ok: false, reason: "gone" };
-  if (hasActiveLending(lender)) return { ok: false, reason: "already_lending" };
   if (r.kind === "player" && r.bid === lender.id) return { ok: false, reason: "own" };
   if (getAccount(lender).emeralds < r.amount) return { ok: false, reason: "insufficient_funds" };
   const maxLend = lendLimit(lender);
@@ -182,18 +170,11 @@ export function fillRequest(lender, id) {
   if (r.kind === "player") {
     const b = findOnline(r.bid);
     if (!b) return { ok: false, reason: "borrower_offline" };
-    if (hasActiveLoan(b)) return { ok: false, reason: "borrower_busy" };
+    if (hasOverdueLoan(b)) return { ok: false, reason: "borrower_overdue" };
+    if (hasActiveLoan(b) && r.amount > borrowLimit(b)) return { ok: false, reason: "borrower_busy" };
     debitEmeralds(lender, r.amount, FLOW.P2P_LEND, { to: nm.ja });
     creditEmeralds(b, r.amount, FLOW.P2P_BORROW, { from: lender.name });
-    b.setDynamicProperty("cr_loan_balance", totalDue);
-    b.setDynamicProperty("cr_loan_weekly_payment", weekly);
-    b.setDynamicProperty("cr_loan_weeks_left", r.weeks);
-    b.setDynamicProperty("cr_loan_principal_left", r.amount);
-    b.setDynamicProperty("cr_loan_count", (b.getDynamicProperty("cr_loan_count") ?? 0) + 1);
-    b.setDynamicProperty("cr_loan_lender", lender.id);
-    b.setDynamicProperty("cr_loan_lender_name", lender.name);
-    b.setDynamicProperty("cr_loan_lid", r.id);
-    clearOverdue(b);
+    addP2pLoan(b, { amount: r.amount, totalDue, weekly, weeks: r.weeks, lender: lender.id, lenderName: lender.name, lid: r.id });
     b.sendMessage(t(getLang(b), STR.loanMarketFilledBorrower, lender.name, r.amount, weekly, r.weeks));
   } else {
     const acct = getEntityAccount(r.bid);
@@ -216,32 +197,34 @@ function deliver(p, ev) {
   const nm = label(nameOf(ev.name), lang);
   if (ev.k === "pay") {
     creditEmeralds(p, ev.a, FLOW.P2P_RETURN, { from: nameOf(ev.name).ja });
-    if (typeof ev.weeksLeft === "number" && sameLoan(p, ev)) p.setDynamicProperty("loan_lent_weeks_left", ev.weeksLeft);
+    if (typeof ev.weeksLeft === "number") { const ls = getLends(p); const m = ls.find((l) => l.p2p && l.lid === ev.lid); if (m) { m.weeksLeft = ev.weeksLeft; saveLends(p, ls); } }
     p.sendMessage(t(lang, STR.loanMailPay, nm, ev.a));
   } else if (ev.k === "close") {
     // 別の貸付のスロットを消さないよう、同じ貸付(lid)の時だけ閉じる(期限切れで先に閉じた貸付の完了通知が、あとから来ることがある)
-    if (!sameLoan(p, ev)) return;
-    closeLending(p);
+    if (!closeLending(p, ev.lid)) return;
     p.sendMessage(t(lang, ev.ok ? STR.loanMailClosedOk : STR.loanMailClosedLost, nm));
   }
 }
 
-const sameLoan = (p, ev) => p.getDynamicProperty("loan_lent_p2p") === 1 && p.getDynamicProperty("loan_lent_lid") === ev.lid;
-function closeLending(p) {
-  for (const k of ["loan_lent_active", "loan_lent_amount", "loan_lent_weeks_left", "loan_lent_original_weeks", "loan_lent_p2p"]) p.setDynamicProperty(k, 0);
-  for (const k of ["loan_lent_name_en", "loan_lent_lid", "loan_lent_due_week"]) p.setDynamicProperty(k, undefined);
+// lid の貸付を閉じる。無ければ false。
+function closeLending(p, lid) {
+  const ls = getLends(p);
+  const keep = ls.filter((l) => !(l.p2p && l.lid === lid));
+  if (keep.length === ls.length) return false;
+  saveLends(p, keep);
+  return true;
 }
 
-// 期間+猶予を過ぎた貸付を、貸し倒れとして閉じる。閉じたら true。
+// 期間+猶予を過ぎた貸付を、貸し倒れとして閉じる。閉じた件数を返す。
 export function expireLending(p) {
-  if (p.getDynamicProperty("loan_lent_p2p") !== 1) return false;
-  const due = p.getDynamicProperty("loan_lent_due_week");
-  if (typeof due !== "number" || Math.floor(today() / 7) <= due) return false;
+  const nowWeek = Math.floor(today() / 7);
+  const ls = getLends(p);
   const lang = getLang(p);
-  const label = lentLabel(p, lang);
-  closeLending(p);
-  p.sendMessage(t(lang, STR.loanMailClosedLost, label));
-  return true;
+  const gone = ls.filter((l) => l.p2p && typeof l.dueWeek === "number" && nowWeek > l.dueWeek);
+  if (gone.length === 0) return 0;
+  saveLends(p, ls.filter((l) => !gone.includes(l)));
+  for (const l of gone) p.sendMessage(t(lang, STR.loanMailClosedLost, lendLabel(l, lang)));
+  return gone.length;
 }
 
 export function mailTo(pid, ev) {

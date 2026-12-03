@@ -63,7 +63,7 @@ for (const g of potG) eq(g.items.length, 46, "ポーションは1配送46種: " 
 const all = new Set(); let dup = 0;
 for (const c of tree) for (const g of c.groups) for (const [id] of g.items) { if (all.has(id)) dup++; all.add(id); }
 eq(dup, 0, "取引リストにIDの重複がない");
-eq(all.size, 568, "取引リストは568品");
+eq(all.size, 1746, "取引リストは1746品");
 ok(EX.isTradable("minecraft:enchanted_book#sharpness:5") && EX.isTradable("minecraft:splash_potion#strong_healing"), "キーで取引できる");
 ok(!EX.isTradable("minecraft:enchanted_book") && !EX.isTradable("minecraft:potion"), "種類のない裸のIDは取引できない");
 const ench = Object.keys(VD.ENCHANT_DEFS).length;

@@ -1,5 +1,6 @@
 import * as mc from "@minecraft/server";
 import { listCores } from "./core-registry.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 女王歴 / Queen's Calendar  (作者の方針 2026-11-06)
@@ -21,8 +22,8 @@ const VICTORY_KEY = "cal_victory";
 const VILLAGERS_KEY = "cal_villagers20";
 const GIFT_KEY = "cal_gift";
 const HERO_GIVEN_KEY = "cal_victory_given";
-// 統合版(Bedrock)の村の英雄のエフェクトIDは village_hero(Java版の hero_of_the_village ではない)。念のため両方を調べる。
-const HERO_EFFECTS = ["village_hero", "hero_of_the_village"];
+// 村の英雄のエフェクトID。1.26.50 以降は名前空間つきでないと見つからないので、"minecraft:" つきを先に試す(旧名も念のため)。
+const HERO_EFFECTS = ["minecraft:hero_of_the_village", "minecraft:village_hero", "hero_of_the_village", "village_hero"];
 const HERO_TICKS = 48000;
 
 export function toDate(day) {
@@ -129,7 +130,7 @@ export function calendarReport(day = mc.world.getDay()) {
 
 // ---- 贈り物(その年に1人1回) ----
 function readGifts(player) {
-  try { return JSON.parse(player.getDynamicProperty(GIFT_KEY) ?? "{}") ?? {}; } catch (e) { return {}; }
+  try { return JSON.parse(player.getDynamicProperty(GIFT_KEY) ?? "{}") ?? {}; } catch (e) { noteError("economy/calendar:readGifts:L133", e); return {}; }
 }
 export function giftClaimed(player, a) { return readGifts(player)[a.id] === a.year; }
 export function giftAvailable(player, a) { return (a.gift?.length ?? 0) > 0 && !giftClaimed(player, a); }
@@ -137,12 +138,18 @@ export function markGiftClaimed(player, a) { const g = readGifts(player); g[a.id
 
 // ---- 村の英雄(戦勝記念日) ----
 function hasHero(player) {
-  for (const id of HERO_EFFECTS) { try { if (player.getEffect?.(id)) return true; } catch (e) { /* 未知のIDは無視 */ } }
+  // 付いているエフェクトの一覧から探す(ID の綴りや名前空間の違いに左右されない)
+  try { if (player.getEffects().some((e) => /(hero_of_the_village|village_hero)$/.test(e.typeId))) return true; } catch (e) { noteError("economy/calendar:hasHero:L140", e); }
   return false;
 }
+let heroId = null; // 付与に成功した ID(次からはこれを使う)
 function addHero(player) {
   let last;
-  for (const id of HERO_EFFECTS) { try { player.addEffect(id, HERO_TICKS, { amplifier: 0, showParticles: true }); return true; } catch (e) { last = e; } }
+  for (const id of heroId ? [heroId] : HERO_EFFECTS) {
+    try { player.addEffect(id, HERO_TICKS, { amplifier: 0, showParticles: true }); heroId = id; return true; }
+    catch (e) { last = e; /* 未知のIDは次を試す */ }
+  }
+  noteError("economy/calendar:addHero:L146", last);
   console.warn("[BeeMyHoney] hero effect: " + last);
   return false;
 }
@@ -153,7 +160,7 @@ export function patrolHero(players, day = mc.world.getDay()) {
     if (hasHero(p)) { recordVictory(day); }
     if (victoryToday && p.getDynamicProperty?.(HERO_GIVEN_KEY) !== day) {
       if (addHero(p)) granted++;
-      try { p.setDynamicProperty(HERO_GIVEN_KEY, day); } catch (e) {}
+      try { p.setDynamicProperty(HERO_GIVEN_KEY, day); } catch (e) { noteError("economy/calendar:patrolHero:L156", e); }
     }
   }
   return granted;

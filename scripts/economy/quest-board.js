@@ -19,6 +19,8 @@ import {
   getNearbyContainers,
   getEmployees
 } from "./labor.js";
+import { findTradeListing } from "./trade-license.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // クエストの掲示板 / Quest Board  (dev/quest-template-spec.md)
@@ -176,7 +178,7 @@ export function completeFirstJob(player) {
     try {
       stack = new ItemStack(id, 1);
       break;
-    } catch (e) {
+    } catch (e) { noteError("economy/quest-board:completeFirstJob:L179", e);
       stack = null;
     }
   }
@@ -184,7 +186,7 @@ export function completeFirstJob(player) {
   try {
     const left = player.getComponent("inventory")?.container?.addItem(stack);
     if (left) player.dimension.spawnItem(left, player.location);
-  } catch (e) {
+  } catch (e) { noteError("economy/quest-board:completeFirstJob:L187", e);
     return { ok: false, reason: "giveFailed" };
   }
   player.setDynamicProperty(FIRST_JOB_FLAG, 1);
@@ -198,7 +200,7 @@ function loadRegistry() {
   try {
     const obj = JSON.parse(raw);
     return obj && typeof obj === "object" && !Array.isArray(obj) ? obj : {};
-  } catch (e) {
+  } catch (e) { noteError("economy/quest-board:loadRegistry:L201", e);
     return {};
   }
 }
@@ -251,7 +253,7 @@ function loadClaims(player) {
   try {
     const arr = JSON.parse(raw);
     return Array.isArray(arr) ? arr : [];
-  } catch (e) {
+  } catch (e) { noteError("economy/quest-board:loadClaims:L254", e);
     return [];
   }
 }
@@ -285,7 +287,7 @@ export function getMaxActiveQuests() {
 // ---------- 受注 ----------
 // reason: noQuest / noLicense / alreadyClaimed / alreadyCompleted / full / limit
 export function claimQuest(player, questId) {
-  const listing = getBoard().find((l) => l.id === questId);
+  const listing = getBoard().find((l) => l.id === questId) ?? findTradeListing(questId);
   if (!listing) return { ok: false, reason: "noQuest" };
   if (!hasQualification(player, listing.category)) return { ok: false, reason: "noLicense" };
 

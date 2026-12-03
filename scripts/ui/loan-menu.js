@@ -4,6 +4,7 @@ import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { getLang, t } from "../i18n/lang.js";
 import { STR } from "../i18n/strings.js";
 import { getAccount } from "../economy/bank.js";
+import { getLoans, getLends, lendLabel, loanSplit } from "../economy/loan-store.js";
 import { getCreditInfo, getCreditStatusLabel } from "../economy/credit.js";
 import {
   LOAN_TIERS, hasActiveLoan, applyForLoan, getLoanSplit, repayLoanEarly,
@@ -11,7 +12,7 @@ import {
 } from "../economy/loan.js";
 import {
   REQUEST_DAYS, playerTerms, postPlayerRequest, cancelRequest, findOwnRequest, listOpenRequests, fillRequest, lentLabel, deliverMail,
-  borrowLimit, availableTiers
+  borrowLimit, lendLimit, availableTiers
 } from "../economy/loan-market.js";
 import { openBankingMenu } from "./bank-menu.js";
 
@@ -49,16 +50,11 @@ export function openBorrowMenu(player) {
   const lang = getLang(player);
   deliverMail(player);
 
-  if (hasActiveLoan(player)) {
-    player.sendMessage(t(lang, STR.loanAlreadyBorrowing));
-    return openLoanMenu(player);
-  }
-
   const own = findOwnRequest(player.id);
   const ownText = own ? t(lang, STR.loanBorrowTopOwn, own.amount, own.weeks, (own.rate * 100).toFixed(2), daysLeft(own)) : "";
   const form = new ActionFormData()
     .title(t(lang, STR.loanBorrowTopTitle))
-    .body(t(lang, STR.loanBorrowTopBody, ownText))
+    .body(t(lang, STR.loanBorrowTopBody, ownText) + t(lang, STR.loanBorrowCapacity, borrowLimit(player), getLoans(player).length))
     .button(t(lang, STR.loanBtnBank))
     .button(t(lang, STR.loanBtnPost));
   if (own) form.button(t(lang, STR.loanBtnCancelPost));
@@ -95,18 +91,13 @@ function openPostRequestMenu(player) {
     const r = postPlayerRequest(player, tiers[res.selection]);
     if (r.ok) player.sendMessage(t(lang, STR.loanPostedMsg, r.request.amount));
     else if (r.reason === "over_limit") player.sendMessage(t(lang, STR.loanPostOverLimit, r.limit));
-    else player.sendMessage(t(lang, r.reason === "already_posted" ? STR.loanPostAlready : STR.loanDeniedAlreadyActive));
+    else player.sendMessage(t(lang, r.reason === "already_posted" ? STR.loanPostAlready : STR.loanDeniedOverdue));
     openBorrowMenu(player);
   }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
 }
 
 export function openBankBorrowMenu(player) {
   const lang = getLang(player);
-
-  if (hasActiveLoan(player)) {
-    player.sendMessage(t(lang, STR.loanAlreadyBorrowing));
-    return openLoanMenu(player);
-  }
 
   const form = new ActionFormData()
     .title(t(lang, STR.loanBorrowPlanTitle));
@@ -124,7 +115,8 @@ export function openBankBorrowMenu(player) {
     if (!result.approved) {
       const msg = result.reason === "score_too_low"
         ? t(lang, STR.loanDeniedScoreLow, result.score, result.need)
-        : t(lang, STR.loanDeniedAlreadyActive);
+        : result.reason === "over_limit" ? t(lang, STR.loanDeniedOverLimit, result.limit)
+        : t(lang, STR.loanDeniedOverdue);
       player.sendMessage(msg);
     } else {
       player.sendMessage(t(lang, STR.loanApprovedMsg, result.amount, result.weeklyPayment, result.weeks));
@@ -140,11 +132,6 @@ const KIND_LABEL = { player: STR.loanKindPlayer, village: STR.loanKindVillage, c
 export function openLendMenu(player) {
   const lang = getLang(player);
   deliverMail(player);
-
-  if (hasActiveLending(player)) {
-    player.sendMessage(t(lang, STR.loanAlreadyLending));
-    return openLoanMenu(player);
-  }
 
   const requests = listOpenRequests(player).slice(0, MAX_LISTED_REQUESTS);
   const candidates = generateBorrowerCandidates();
@@ -169,7 +156,7 @@ export function openLendMenu(player) {
       const r = fillRequest(player, requests[res.selection].id);
       if (!r.ok) {
         if (r.reason === "over_lend_limit") { player.sendMessage(t(lang, STR.loanLendOverLimit, r.limit)); return openLoanMenu(player); }
-        const key = { gone: STR.loanLendGone, borrower_offline: STR.loanLendBorrowerOffline, borrower_busy: STR.loanLendBorrowerBusy, already_lending: STR.loanAlreadyLending, insufficient_funds: STR.loanInsufficientFunds }[r.reason] ?? STR.loanLendGone;
+        const key = { gone: STR.loanLendGone, borrower_offline: STR.loanLendBorrowerOffline, borrower_busy: STR.loanLendBorrowerBusy, borrower_overdue: STR.loanLendBorrowerOverdue, insufficient_funds: STR.loanInsufficientFunds }[r.reason] ?? STR.loanLendGone;
         player.sendMessage(t(lang, key));
       } else {
         player.sendMessage(t(lang, STR.loanLentMarketMsg, nameIn(r.names, lang), r.terms.amount, r.terms.weeks, r.terms.weekly));
@@ -179,7 +166,7 @@ export function openLendMenu(player) {
     const chosen = candidates[res.selection - requests.length];
     const result = lendToBorrower(player, chosen);
     if (!result.ok) {
-      player.sendMessage(t(lang, STR.loanInsufficientFunds));
+      player.sendMessage(result.reason === "over_lend_limit" ? t(lang, STR.loanLendOverLimit, result.limit) : t(lang, STR.loanInsufficientFunds));
     } else {
       player.sendMessage(t(lang, STR.loanLentMsg, chosen.name, chosen.amount, chosen.weeks));
     }
@@ -195,50 +182,67 @@ export function openLoanManageMenu(player) {
   deliverMail(player);
   const lines = [];
 
-  const borrowing = hasActiveLoan(player);
-  if (borrowing) {
-    const { balance, principal, interest } = getLoanSplit(player);
-    lines.push(t(
-      lang, STR.loanManageBorrowLine,
-      balance, principal, interest,
-      player.getDynamicProperty("cr_loan_weekly_payment") ?? 0,
-      player.getDynamicProperty("cr_loan_weeks_left") ?? 0
-    ) + (player.getDynamicProperty("cr_loan_lender_name") ? "\n" + t(lang, STR.loanManageLender, player.getDynamicProperty("cr_loan_lender_name")) : ""));
+  const loans = getLoans(player);
+  if (loans.length) {
+    loans.forEach((l, i) => {
+      const { balance, principal, interest } = loanSplit(l);
+      lines.push(t(lang, STR.loanManageNth, i + 1,
+        t(lang, STR.loanManageBorrowLine, balance, principal, interest, l.weekly ?? 0, l.weeksLeft ?? 0)
+        + (l.lenderName ? "\n" + t(lang, STR.loanManageLender, l.lenderName) : "")
+        + ((l.overdue ?? 0) > 0 ? "\n§c" + t(lang, STR.loanManageOverdue, l.overdue) : "")));
+    });
   } else {
     lines.push(t(lang, STR.loanManageNoBorrow));
-    const own = findOwnRequest(player.id);
-    if (own) lines.push(t(lang, STR.loanManageOwnRequest, own.amount, own.weeks, daysLeft(own)));
   }
+  const own = findOwnRequest(player.id);
+  if (own) lines.push(t(lang, STR.loanManageOwnRequest, own.amount, own.weeks, daysLeft(own)));
 
-  if (hasActiveLending(player)) {
-    lines.push(t(
-      lang, STR.loanManageLendLine,
-      player.getDynamicProperty("loan_lent_p2p") === 1 ? lentLabel(player, lang) : (player.getDynamicProperty("loan_lent_name") ?? ""),
-      player.getDynamicProperty("loan_lent_amount") ?? 0,
-      player.getDynamicProperty("loan_lent_weeks_left") ?? 0
-    ));
+  const lends = getLends(player);
+  if (lends.length) {
+    lends.forEach((l, i) => lines.push(t(lang, STR.loanManageNthLend, i + 1, t(lang, STR.loanManageLendLine, lendLabel(l, lang), l.amount ?? 0, l.weeksLeft ?? 0))));
   } else {
     lines.push(t(lang, STR.loanManageNoLend));
   }
+  lines.push(t(lang, STR.loanManageCapacity, borrowLimit(player), lendLimit(player)));
 
   const form = new ActionFormData()
     .title(t(lang, STR.loanManageTitle))
     .body(lines.join("\n\n"));
+  const borrowing = loans.length > 0;
   if (borrowing) form.button(t(lang, STR.loanBtnRepay));
   form.button(t(lang, STR.back));
 
   form.show(player).then((res) => {
     const backIndex = borrowing ? 1 : 0;
     if (res.canceled || res.selection === backIndex) return openLoanMenu(player);
-    return openRepayMenu(player);
+    return openRepaySelectMenu(player);
   }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
 }
 
-function openRepayMenu(player) {
+// 繰上返済: どの借入を返すかを選ぶ(借入が1件なら、そのまま次へ)
+function openRepaySelectMenu(player) {
   const lang = getLang(player);
-  if (!hasActiveLoan(player)) return openLoanManageMenu(player);
+  const loans = getLoans(player);
+  if (loans.length === 0) return openLoanManageMenu(player);
+  if (loans.length === 1) return openRepayMenu(player, loans[0].id);
+  const form = new ActionFormData().title(t(lang, STR.loanRepaySelectTitle)).body(t(lang, STR.loanRepaySelectBody, getAccount(player).emeralds));
+  loans.forEach((l, i) => {
+    const { balance, principal } = loanSplit(l);
+    form.button(t(lang, STR.loanRepayPickBtn, i + 1, balance, principal, l.weeksLeft ?? 0, l.lenderName ?? ""));
+  });
+  form.button(t(lang, STR.back));
+  form.show(player).then((res) => {
+    if (res.canceled || res.selection === loans.length) return openLoanManageMenu(player);
+    openRepayMenu(player, loans[res.selection].id);
+  }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
+}
 
-  const { balance, principal } = getLoanSplit(player);
+function openRepayMenu(player, loanId) {
+  const lang = getLang(player);
+  const loan = getLoans(player).find((l) => l.id === loanId);
+  if (!loan) return openLoanManageMenu(player);
+
+  const { balance, principal } = loanSplit(loan);
   const acc = getAccount(player);
 
   // 利息がまだ残っていない(元本=残高)ローンでは、トグルを切り替えても結果は同じ。
@@ -249,7 +253,7 @@ function openRepayMenu(player) {
   form.show(player).then((res) => {
     if (res.canceled) return openLoanManageMenu(player);
     const includeInterest = !!res.formValues[0];
-    const result = repayLoanEarly(player, includeInterest);
+    const result = repayLoanEarly(player, includeInterest, loanId);
     if (!result.ok) {
       if (result.reason === "insufficient_funds") {
         player.sendMessage(t(lang, STR.loanRepayShort, result.need, result.shortage));

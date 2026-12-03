@@ -1,15 +1,17 @@
 import * as mc from "@minecraft/server";
+import { VILLAGE_RANGE_XZ, VILLAGE_RANGE_Y } from "../common/config.js";
 import { JOB_BLOCKS, JOB_BLOCK_IDS } from "../data/village-jobs-data.js";
 import { getPolicyParam } from "./policy.js";
 import { getItemBasePriceExact } from "./village-pricing.js";
 import { getPriceLevel } from "./price-level.js";
 import { saveCore } from "./core-registry.js";
 import { buyForEntity } from "./exchange.js";
+import { rvbProduces } from "./rvb-bridge.js";
 
 // ==========================================
 // 村の職業ブロックと手工業 / Village Jobs  (dev/sketch/sketch-village-jobs.md)
 // ------------------------------------------
-// ・検知: 村のコアの範囲(水平±64 / 高さ±32)にある職業ブロックの数を、1日1回(近くにプレイヤーがいる日)数える。core.jobs = { ブロックID: 数 }。
+// ・検知: 村のコアの範囲(水平±80 / 高さ±40)にある職業ブロックの数を、1日1回(近くにプレイヤーがいる日)数える。core.jobs = { ブロックID: 数 }。
 //   村人の数は村の規模(core.pop)を表すだけ。何を作るかは、ブロックの数だけで決まる。
 // ・生産(週の締め。economy/village-demand.js の settleVillageStock から呼ぶ):
 //     ①原料の不足を、取引所で買う(プレイヤーの納品のあと。予算は現金の village_buy_budget_ratio まで。単価は基準価格まで)
@@ -25,11 +27,10 @@ const KEEP_WEEKS = 2; // 使い切れなかった原料は、この週数ぶん�
 // (getCapacity() は箱の体積を返すもので、個数ではない)。読み込まれていないチャンクがあると、allowUnloadedChunks:false では例外になるので、
 // 範囲をチャンク(16×16の柱)ごとの小箱に分け、読み込まれている小箱だけ数える。
 // 戻り値: { counts:{ブロックID:数}, loaded:読み込めた小箱の数, total:小箱の数 }。1つも読み込めなければ null(測れなかった)。
-export const SCAN_RANGE_XZ = 64, SCAN_RANGE_Y = 32;
 const SCAN_HIT_MAX = 4000; // 1回の検知で、場所を調べる数の上限(職業ブロックだらけの村での負荷の頭打ち)
 export function scanJobBlocks(core, dim) {
-  const y0 = Math.max(dim.heightRange?.min ?? -64, core.y - SCAN_RANGE_Y), y1 = Math.min((dim.heightRange?.max ?? 320) - 1, core.y + SCAN_RANGE_Y);
-  const minX = core.x - SCAN_RANGE_XZ, maxX = core.x + SCAN_RANGE_XZ, minZ = core.z - SCAN_RANGE_XZ, maxZ = core.z + SCAN_RANGE_XZ;
+  const y0 = Math.max(dim.heightRange?.min ?? -64, core.y - VILLAGE_RANGE_Y), y1 = Math.min((dim.heightRange?.max ?? 320) - 1, core.y + VILLAGE_RANGE_Y);
+  const minX = core.x - VILLAGE_RANGE_XZ, maxX = core.x + VILLAGE_RANGE_XZ, minZ = core.z - VILLAGE_RANGE_XZ, maxZ = core.z + VILLAGE_RANGE_XZ;
   const counts = {};
   let loaded = 0, total = 0, hits = 0;
   for (let cx = Math.floor(minX / 16); cx <= Math.floor(maxX / 16); cx++) {
@@ -84,6 +85,7 @@ export function weeklyRuns(n) { return Math.max(1, Math.floor(getPolicyParam("vi
 // クエストで欲しがる原料と、1日あたりの量: { itemId: { perDay } }
 export function jobInputNeeds(core) {
   const out = {};
+  if (rvbProduces(core)) return out; // 村側が生産する村は、村人が倉庫に納める。原料はいらない
   const perBlockDay = Math.max(1, Math.floor(getPolicyParam("village_job_runs")));
   for (const j of jobCounts(core)) {
     for (const r of j.recipes) for (const [id, q] of Object.entries(r.inputs)) {
@@ -98,6 +100,7 @@ export function jobInputNeeds(core) {
 // 持ち越す原料の量(週の締めで消費されずに残す分)
 export function jobInputKeep(core) {
   const keep = {};
+  if (rvbProduces(core)) return keep;
   for (const j of jobCounts(core)) for (const r of j.recipes) for (const [id, q] of Object.entries(r.inputs)) {
     keep[id] = (keep[id] ?? 0) + Math.ceil((weeklyRuns(j.n) * q * KEEP_WEEKS) / j.recipes.length);
   }
@@ -113,6 +116,7 @@ export function productPrice(itemId) {
 export function runVillageProduction(core, budget) {
   const res = { bought: {}, produced: {}, spent: 0 };
   core.stock ??= {};
+  if (rvbProduces(core)) return res; // 村側の生産は、村人 → 倉庫のチェスト → 取り込み(rvb-link.js)。ここでは加工しない
   const jobs = jobCounts(core).filter((j) => j.recipes.length > 0);
   if (jobs.length === 0) return res;
 

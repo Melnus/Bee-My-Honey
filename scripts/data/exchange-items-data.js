@@ -7,6 +7,9 @@
 //   ・鮮度(腐る/腐らない)は economy/freshness 側の food-data.js、バルク(シュルカー単位)は data/market-data.js の COMMODITIES から、画面で引く(ここでは持たない)。
 // ==========================================
 import { buildVariantGroups } from "./variant-items-data.js";
+import { BUILDING_ITEMS } from "./building-items-data.js";
+import { buildVanillaGroups } from "./vanilla-auto.js";
+import { VANILLA_ITEM_IDS } from "./vanilla-ids-data.js";
 
 export const EXCHANGE_TREE = [
  {
@@ -1415,3 +1418,18 @@ export const EXCHANGE_TREE = [
 
 // 種類つきの品目(エンチャント本・ポーション。data/variant-items-data.js)は、希少資源の末尾の小分類に足す
 EXCHANGE_TREE.find((c) => c.key === "rare").groups.push(...buildVariantGroups());
+
+// 建材(制作物・村の倉庫の素材)は、一般資源の末尾に小分類を足す(既存の小分類の並びを変えない)(data/building-items-data.js)
+{
+  const general = EXCHANGE_TREE.find((c) => c.key === "general");
+  const seen = new Set(general.groups.flatMap((x) => x.items.map((i) => i[0])));
+  general.groups.push({ key: "building", ja: "建材・建築ブロック", en: "Building Blocks", items: BUILDING_ITEMS.filter(([id]) => !seen.has(id)).map(([id, ja]) => [id, ja]) });
+}
+
+// 公式のID一覧にあって、ここまでの表にない minecraft: の品は、名前・値段を自動で当てて、一般資源の末尾に小分類を足す(data/vanilla-auto.js)。
+//   コマンドブロックなど取引してはいけない品・スポーンエッグは入れない。ゲームの更新で増えた品は、実行時に economy/external-items.js が拾う。
+{
+  const general = EXCHANGE_TREE.find((c) => c.key === "general");
+  const listed = new Set(EXCHANGE_TREE.flatMap((c) => c.groups.flatMap((x) => x.items.map((i) => (i[0].includes(":") ? i[0] : "minecraft:" + i[0])))));
+  general.groups.push(...buildVanillaGroups(VANILLA_ITEM_IDS, listed));
+}

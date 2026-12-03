@@ -23,6 +23,9 @@ import { getAccount, giveItem } from "./bank.js";
 import { getStockPrice } from "./market-engine.js";
 import { getFacility, rollFacilityOutput, depositToFacility, notifyDispatch } from "./facility.js";
 import { getPolicyParam } from "./policy.js";
+import { hasTradeLicense } from "./trade-license.js";
+import { isTradeCategory, TRADE_CATEGORY_PREFIX } from "../data/trade-license-data.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 労働市場 コアロジック / Labor Market Core
@@ -87,7 +90,7 @@ export function getEmployees(player) {
   try {
     const arr = JSON.parse(raw);
     return Array.isArray(arr) ? arr : [];
-  } catch (e) {
+  } catch (e) { noteError("economy/labor:getEmployees:L91", e);
     return [];
   }
 }
@@ -137,7 +140,7 @@ function findNearestNetherGate(dimension, origin, radius = 8) {
         let block;
         try {
           block = dimension.getBlock(loc);
-        } catch (e) {
+        } catch (e) { noteError("economy/labor:findNearestNetherGate:L141", e);
           continue;
         }
         if (block && block.typeId === "minecraft:portal") {
@@ -166,7 +169,7 @@ export function registerNearbyVillagerAsEmployee(player, lecternLocation, radius
       maxDistance: radius
     });
     candidate = nearby[0];
-  } catch (e) {
+  } catch (e) { noteError("economy/labor:registerNearbyVillagerAsEmployee:L170", e);
     candidate = undefined;
   }
 
@@ -212,9 +215,7 @@ export function registerNearbyVillagerAsEmployee(player, lecternLocation, radius
 
   try {
     candidate.remove(); // 履歴書化したので実体は消す
-  } catch (e) {
-    // 既に無効な場合は無視
-  }
+  } catch (e) { noteError("economy/labor:registerNearbyVillagerAsEmployee:L215", e); /* 既に無効な場合は無視 */ }
 
   return { ok: true, employee, grantEmeralds: scaleEInt(OWNERS_CLUB_REGISTRATION_GRANT) };
 }
@@ -292,9 +293,45 @@ export function collectDispatch(player, employeeId) {
 
   let delivered = null;
   if (facility && output && depositToFacility(facility, output.itemId, output.count)) delivered = output;
-  notifyDispatch("end", facility, { ...endInfo, result: delivered ? "delivered" : "lost" });
+  const choresDone = !!facility && facility.genre === "chores"; // 雑用・清掃は、物が出ないのが正常
+  notifyDispatch("end", facility, { ...endInfo, result: delivered || choresDone ? "delivered" : "lost" });
   const margin = Math.max(0, wageNow * days - laborCost);
   return { ok: true, accident: false, margin, laborCost, stockOptionsGranted, employee, retired, facility, delivered, facilityClosed };
+}
+
+// ---------- プロジェクト(まとめて派遣・まとめて完了。0.7.0) ----------
+// 施設と人数を決めると、アイドルの村人を登録順に上から派遣する(登録順 = いまの並び順)。人数が足りなければ、いる分だけ。
+// 戻り値: { ok, dispatched: 人数, idle: 派遣前のアイドル数, outputs: {itemId: 個数}, reason? }
+export function dispatchBatch(player, facilityId, headcount, days) {
+  const facility = getFacility(facilityId);
+  if (!facility) return { ok: false, reason: "unknownFacility", dispatched: 0 };
+  const idleIds = getVillagerEmployees(player).filter((e) => e.status === "idle").map((e) => e.id);
+  const outputs = {};
+  let n = 0, stopped = null;
+  for (const id of idleIds) {
+    if (n >= headcount) break;
+    const r = dispatchEmployee(player, id, days, facilityId);
+    if (!r.ok) { stopped = r.reason ?? null; if (r.reason === "noInput") break; continue; }
+    n++;
+    if (r.output.itemId && r.output.count > 0) outputs[r.output.itemId] = (outputs[r.output.itemId] ?? 0) + r.output.count;
+  }
+  return { ok: n > 0, dispatched: n, idle: idleIds.length, outputs, reason: n > 0 ? null : (stopped ?? (idleIds.length ? "failed" : "noIdle")), facility };
+}
+
+// 期日を過ぎた派遣を、すべて回収する。collectDispatch の結果の一覧を返す(お金の受け渡しは呼び出し側。1件ずつの回収と同じ)。
+export function collectAllReady(player) {
+  const day = currentGlobalDay();
+  const ids = getVillagerEmployees(player).filter((e) => e.status === "dispatched" && day >= (e.dispatchEndDay ?? Infinity)).map((e) => e.id);
+  const out = [];
+  for (const id of ids) {
+    const r = collectDispatch(player, id);
+    if (r.ok) out.push(r);
+  }
+  return out;
+}
+export function countReady(player) {
+  const day = currentGlobalDay();
+  return getVillagerEmployees(player).filter((e) => e.status === "dispatched" && day >= (e.dispatchEndDay ?? Infinity)).length;
 }
 
 export function removeEmployee(player, employeeId) {
@@ -393,6 +430,7 @@ export function getLicenseLevel(player, category, type) {
 }
 
 export function hasQualification(player, category) {
+  if (isTradeCategory(category)) return hasTradeLicense(player, category.slice(TRADE_CATEGORY_PREFIX.length)); // 職能ライセンス
   const def = QUALIFIED_JOBS[category];
   if (!def) return true; // "unqualified" 等、ライセンス不要のカテゴリ
   return getLicenseLevel(player, category, category) >= (def.minLicenseLevel ?? 1);
@@ -430,9 +468,7 @@ export function recordLicenseWork(player, blockTypeId, action, blockLocation, di
       state.chunkProgress = {}; // 次の段階に向けて仕切り直し
       try {
         player.sendMessage(`§a[HRMHRM] ${def.name.ja} のライセンスがLv${nextStage.level}(${nextStage.label.ja})になりました！`);
-      } catch (e) {
-        // メッセージ送信失敗は無視
-      }
+      } catch (e) { noteError("economy/labor:recordLicenseWork:L468", e); /* メッセージ送信失敗は無視 */ }
     }
 
     saveEmployees(player, employeesNow);
@@ -464,7 +500,7 @@ export function getNearbyContainers(dimension, origin, radius = 6) {
         let block;
         try {
           block = dimension.getBlock(loc);
-        } catch (e) {
+        } catch (e) { noteError("economy/labor:getNearbyContainers:L499", e);
           continue;
         }
         if (!block) continue;
@@ -487,7 +523,7 @@ export function getActiveConsultantContract(player) {
   if (!raw) return null;
   try {
     return JSON.parse(raw);
-  } catch (e) {
+  } catch (e) { noteError("economy/labor:getActiveConsultantContract:L522", e);
     return null;
   }
 }
@@ -506,9 +542,8 @@ export function startConsultantContract(player, contractKey) {
   };
   player.setDynamicProperty(CONSULTANT_KEY, JSON.stringify(contract));
 
-  // 契約成立の証として、村人スポーンエッグとベッドを渡す（設置・運用はプレイヤーに委ねる簡易実装）。
+  // 契約成立の証として、村人スポーンエッグを渡す（設置・運用はプレイヤーに委ねる簡易実装）。
   giveItem(player, "minecraft:villager_spawn_egg", 1);
-  giveItem(player, "minecraft:red_bed", 1);
 
   return { ok: true, contract };
 }
@@ -526,7 +561,7 @@ export function completeConsultantContract(player, lecternLocation, radius = 6) 
   try {
     const nearby = dimension.getEntities({ type: "minecraft:villager", location: origin, maxDistance: radius });
     candidate = nearby[0];
-  } catch (e) {
+  } catch (e) { noteError("economy/labor:completeConsultantContract:L561", e);
     candidate = undefined;
   }
   if (!candidate) return { ok: false, reason: "noVillagerNearby" };
@@ -540,9 +575,7 @@ export function completeConsultantContract(player, lecternLocation, radius = 6) 
 
   try {
     candidate.remove(); // 契約満了に伴い、借りていた村人をHRMHRMに返却(=消去)
-  } catch (e) {
-    // 既に無効な場合は無視
-  }
+  } catch (e) { noteError("economy/labor:completeConsultantContract:L578", e); /* 既に無効な場合は無視 */ }
 
   const stockOptionsGranted = grantHrmhrmStockOptionIfEligible(player);
   return { ok: true, margin, laborCost, stockOptionsGranted };

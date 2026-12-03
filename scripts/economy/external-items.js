@@ -4,6 +4,8 @@ import { EXCHANGE_TREE } from "../data/exchange-items-data.js";
 import { PRICING_RECIPES } from "../data/pricing-recipes-data.js";
 import { getItemBasePriceExact, MARGIN } from "./village-pricing.js";
 import { prettyName } from "../data/item-names-extra.js";
+import { autoRecipe, vanillaNameJa, isAutoExcluded } from "../data/vanilla-auto.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 外部アドオンの品目 / External Add-on Items  (2026-11-05 作者の方針)
@@ -32,7 +34,7 @@ let state = null; // { ID: {l,b,w,p,j,d} }。l=null は「似た品なし」(載
 function load() {
   if (state) return state;
   state = {};
-  try { const raw = world.getDynamicProperty(KEY); if (typeof raw === "string") state = JSON.parse(raw) ?? {}; } catch (e) {}
+  try { const raw = world.getDynamicProperty(KEY); if (typeof raw === "string") state = JSON.parse(raw) ?? {}; } catch (e) { noteError("economy/external-items:load:L35", e); }
   return state;
 }
 function save() {
@@ -43,7 +45,7 @@ function pushHist(msg, day) {
     let h = []; const raw = world.getDynamicProperty(HIST_KEY); if (typeof raw === "string") h = JSON.parse(raw) ?? [];
     h.push(`d${day}: ${msg}`); while (h.length > 30) h.shift();
     world.setDynamicProperty(HIST_KEY, JSON.stringify(h));
-  } catch (e) {}
+  } catch (e) { noteError("economy/external-items:pushHist:L46", e); }
 }
 
 // ---- 似た品を探す ----
@@ -83,7 +85,7 @@ export function findLike(itemId) {
   const tail = Math.floor(bestScore / 10), shared = bestScore % 10;
   return { like: mid.id, weak: priced.length > 3 && shared <= tail };
 }
-function safePrice(id) { try { return getItemBasePriceExact(id); } catch (e) { return 0; } }
+function safePrice(id) { try { return getItemBasePriceExact(id); } catch (e) { noteError("economy/external-items:safePrice:L87", e); return 0; } }
 
 // ---- 取引リストへの反映 ----
 function applyOne(id, rec) {
@@ -136,23 +138,37 @@ export function registerExternalNow(itemId, day = world.getDay()) {
   const cur = state[itemId];
   if (cur && (cur.l || cur.u)) return true;
   if (!cur && Object.keys(state).length >= MAX_ITEMS) return false;
-  const f = findLike(itemId);
-  state[itemId] = f ? { l: f.like, b: round(safePrice(f.like)), w: f.weak ? 1 : undefined, d: day } : { l: null, u: 1, d: day };
+  state[itemId] = makeRecord(itemId, day, true);
   applyOne(itemId, state[itemId]); save(); rebuildGroup();
   return true;
+}
+// 登録の中身。minecraft: の品は、IDの形から自動で値付けと名前が決まる(data/vanilla-auto.js)。決まらなければ似た品を探す。
+//   a=1: 自動値付け(値段は保存せず、そのつど計算する)
+function makeRecord(id, day, listUnpriced) {
+  if (id.startsWith("minecraft:") && autoRecipe(id)) return { l: id, a: 1, j: vanillaNameJa(id) ?? undefined, d: day };
+  const f = findLike(id);
+  if (f) return { l: f.like, b: round(safePrice(f.like)), w: f.weak ? 1 : undefined, d: day };
+  return listUnpriced ? { l: null, u: 1, d: day } : { l: null, d: day };
 }
 
 // ---- 見つける(ItemTypes.getAll() の minecraft: 以外) ----
 export function scanExternal(day = world.getDay()) {
   load();
   let ids = [];
-  try { ids = (mc.ItemTypes?.getAll?.() ?? []).map((t) => t.id).filter((id) => typeof id === "string" && id.includes(":") && !id.startsWith("minecraft:")); } catch (e) { ids = []; }
+  try { ids = (mc.ItemTypes?.getAll?.() ?? []).map((t) => t.id).filter((id) => typeof id === "string" && id.includes(":") && !id.startsWith("minecraft:")); } catch (e) { noteError("economy/external-items:scanExternal:L150", e); ids = []; }
   let added = 0;
   for (const id of ids) {
     if (state[id] || Object.keys(state).length >= MAX_ITEMS) continue;
-    const f = findLike(id);
-    state[id] = f ? { l: f.like, b: round(safePrice(f.like)), w: f.weak ? 1 : undefined, d: day } : { l: null, d: day };
-    if (f) added++;
+    state[id] = makeRecord(id, day, false);
+    if (state[id].l) added++;
+  }
+  // ゲームの更新で増えた minecraft: の品(静的な一覧 data/vanilla-ids-data.js にまだない品)も、同じように拾う
+  let vanilla = [];
+  try { vanilla = (mc.ItemTypes?.getAll?.() ?? []).map((t) => t.id).filter((id) => typeof id === "string" && id.startsWith("minecraft:") && !id.includes("#") && !inTree(id) && !isAutoExcluded(id)); } catch (e) { noteError("economy/external-items:scanExternal:vanilla", e); }
+  for (const id of vanilla) {
+    if (state[id] || Object.keys(state).length >= MAX_ITEMS) continue;
+    state[id] = makeRecord(id, day, false);
+    if (state[id].l) added++;
   }
   for (const [id, r] of Object.entries(state)) applyOne(id, r);
   if (added || ids.length) save();
@@ -169,6 +185,7 @@ export function verifyExternal(day = world.getDay(), force = false) {
   world.setDynamicProperty(CHK_KEY, day);
   let changed = 0;
   for (const [id, r] of Object.entries(state)) {
+    if (r.a) continue; // 自動値付け(そのつど計算する)
     if (r.p) { if (r.l) { const nb = round(safePrice(r.l)); if (nb > 0) r.b = nb; } continue; }
     const f = findLike(id);
     if (!f) continue;
@@ -188,7 +205,7 @@ export function verifyExternal(day = world.getDay(), force = false) {
 //   /scriptevent bmh:ext list | check | alias <ID> <似た品> | name <ID> <日本語名> | forget <ID>
 export function externalCommand(player, message) {
   load();
-  const say = (m) => { try { player.sendMessage(m); } catch (e) {} };
+  const say = (m) => { try { player.sendMessage(m); } catch (e) { noteError("economy/external-items:say:L191", e); } };
   const [cmd, a, ...rest] = String(message ?? "").trim().split(/\s+/);
   const withNs = (x) => (x && !x.includes(":") ? "minecraft:" + x : x);
   if (cmd === "list") {
@@ -202,7 +219,7 @@ export function externalCommand(player, message) {
     applyOne(a, state[a]); save(); rebuildGroup(); say(`${a} ~ ${like}`);
   } else if (cmd === "name" && a && rest.length) { if (state[a]) { state[a].j = rest.join(" "); save(); rebuildGroup(); say("ok"); } else say("unknown: " + a); }
   else if (cmd === "forget" && a) { delete state[a]; delete PRICING_RECIPES[a]; save(); rebuildGroup(); say("ok"); }
-  else if (cmd === "hist") { let h = []; try { h = JSON.parse(world.getDynamicProperty(HIST_KEY) ?? "[]"); } catch (e) {} say(h.slice(-15).join("\n") || "(none)"); }
+  else if (cmd === "hist") { let h = []; try { h = JSON.parse(world.getDynamicProperty(HIST_KEY) ?? "[]"); } catch (e) { noteError("economy/external-items:externalCommand:L205", e); } say(h.slice(-15).join("\n") || "(none)"); }
   else say("usage: list|check|hist|alias <ID> <like>|name <ID> <name>|forget <ID>");
 }
 

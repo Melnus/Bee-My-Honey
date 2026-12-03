@@ -1,3 +1,4 @@
+import { noteError } from "../diag/errors.js";
 // ==========================================
 // 村の地域タイプ / Village Regions  (鐘が置かれた場所のバイオームで決まる6種)
 // ------------------------------------------
@@ -70,7 +71,7 @@ export const regionDef = (core) => REGIONS[regionOf(core)];
 // 村を登記した位置のバイオームから地域を決める。読めなければ undefined(平原のまま・あとで再試行)
 export function detectRegion(core, dim) {
   let id;
-  try { id = dim.getBiome({ x: core.x, y: core.y, z: core.z })?.id; } catch (e) { id = undefined; }
+  try { id = dim.getBiome({ x: core.x, y: core.y, z: core.z })?.id; } catch (e) { noteError("data/village-regions:detectRegion:L73", e); id = undefined; }
   return id ? regionOfBiome(id) : undefined;
 }
 

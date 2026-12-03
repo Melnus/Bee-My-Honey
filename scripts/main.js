@@ -16,6 +16,13 @@ import { startFreshnessPatrol } from "./economy/freshness.js";
 import { startCoreGuard } from "./economy/core-guard.js";
 import { startPrivateShulker } from "./economy/private-shulker-guard.js";
 import { startExchange } from "./economy/exchange.js";
+import { startErrorReport } from "./diag/errors-report.js";
+import "./common/start.js"; // 村の建物・倉庫・鉱山・港(村・不動産)。読み込むだけで動き出す
+import { startRvbLink } from "./economy/rvb-link.js";
+import { startVillageSign } from "./ui/village-sign.js";
+import { startIdAudit } from "./economy/id-audit.js";
+import { startEstateFinisher } from "./estates/estates.js";
+import { onWorldReady } from "./common/ready.js";
 import { startNpcCompanies } from "./economy/npc-company.js";
 import { startCalendar } from "./economy/calendar.js";
 import { startVillageEvents } from "./economy/village-events.js";
@@ -28,6 +35,7 @@ import { openInsuranceMenu } from "./ui/insurance-menu.js";
 import { openExchangeMenu } from "./ui/exchange-menu.js";
 import { openLaborMenu } from "./ui/labor-menu.js";
 import { recordLicenseWork } from "./economy/labor.js";
+import { noteError } from "./diag/errors.js";
 
 // ==========================================
 // エントリーポイント / Bootstrap
@@ -56,6 +64,11 @@ startPrivateShulker();
 
 // 取引所(0.5.6 の土台。UI と入口は次): 売り手の保留の代金の受け取り(ログイン時)・日次の処理(出品の期限・HRMHRMの在庫の補充)
 startExchange();
+startRvbLink();
+onWorldReady(() => startEstateFinisher()); // 台座から3日たった建物の本体を建てる(権利のモデル)
+startIdAudit(); // /scriptevent bmh:itemcheck: 使っているアイテムIDが、ゲームに存在するかを調べる
+startVillageSign(); // 村の倉庫の「クエスト」看板をタップすると、その村の依頼の画面が開く
+startErrorReport(); // 握り潰されたエラーの記録(/scriptevent bmh:errors)
 startNpcCompanies();
 startCalendar(); // 女王歴の記念日(戦勝記念日の村の英雄・村民の日の記録)
 startVillageEvents(); // 村の★運んでよ・緊急調達(日次)
@@ -159,7 +172,7 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
     let biomeId;
     try {
       biomeId = event.dimension.getBiome(event.block.location)?.id;
-    } catch (e) {
+    } catch (e) { noteError("main:(コールバック: subscribe):L167", e);
       biomeId = undefined; // 未読み込みチャンク等は判定不能として扱う(バイオーム指定があるライセンスは進捗しない)
     }
     recordLicenseWork(event.player, event.block.typeId, "place", event.block.location, event.dimension.id, biomeId);
@@ -176,7 +189,7 @@ world.afterEvents.playerBreakBlock.subscribe((event) => {
     let biomeId;
     try {
       biomeId = event.dimension.getBiome(event.block.location)?.id;
-    } catch (e) {
+    } catch (e) { noteError("main:(コールバック: subscribe):L184", e);
       biomeId = undefined;
     }
     recordLicenseWork(event.player, typeId, "break", event.block.location, event.dimension.id, biomeId);

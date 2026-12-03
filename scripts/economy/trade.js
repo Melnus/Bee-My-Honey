@@ -4,6 +4,7 @@ import { COMMODITIES, SHULKER_UNIT_QTY, BLOCK_UNIT_SIZE } from "../data/market-d
 import { getGenreTag } from "../data/tag-dictionary.js";
 import { getBulkCommodityPrice, applyTrade } from "./market-engine.js";
 import { getAccount } from "./bank.js";
+import { noteError } from "../diag/errors.js";
 
 // シュルカー1箱分の取引が需要圧力に与える影響量。
 // 需要圧力(market-engine.js)は「1回の売買個数 × DEMAND_IMPACT_SCALE(0.015) × volatility」で
@@ -61,7 +62,7 @@ export function getNearbyShulkerBoxes(dimension, origin, radius = 6) {
         let block;
         try {
           block = dimension.getBlock(loc);
-        } catch (e) {
+        } catch (e) { noteError("economy/trade:getNearbyShulkerBoxes:L64", e);
           continue;
         }
         if (!block || !isShulkerBox(block.typeId)) continue;

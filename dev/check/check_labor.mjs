@@ -129,6 +129,33 @@ if (!r.ok || !r.retired) fail("通算1095日で除名: " + JSON.stringify(r));
 if (LB.getEmployees(alice).some((e) => e.id === "e2")) fail("除名された履歴書が残っている");
 
 
+// ---- 4b. プロジェクト: 人数を決めて上から自動派遣 / まとめて完了(0.7.0) ----
+{
+  const carol = mkPlayer("carol");
+  carol.setDynamicProperty("labor_employees", JSON.stringify([mkVillager("p1", 20), mkVillager("p2", 20), mkVillager("p3", 20), mkVillager("p4", 20)]));
+  Math.random = () => 0.999;
+  eq(LB.dispatchBatch(carol, "nowhere", 2, 3).reason, "unknownFacility", "未知の施設は拒否");
+  const b = LB.dispatchBatch(carol, "hrmhrm_mine", 3, 3);
+  eq(b.ok && b.dispatched, 3, "3人が派遣される"); eq(b.idle, 4, "派遣前の待機は4人");
+  const st = LB.getEmployees(carol).map((e) => e.status);
+  eq(st.join(","), "dispatched,dispatched,dispatched,idle", "登録順に上から派遣される");
+  const total = Object.values(b.outputs).reduce((a, n) => a + n, 0);
+  eq(total, 3 * Math.max(1, Math.floor((20 * 3 * PO.getPolicyParam("dispatch_output_ratio")) / 1.5)), "産出予定は人数ぶんの合計");
+  // 人数が足りなければ、いる分だけ
+  const b2 = LB.dispatchBatch(carol, "hrmhrm_mine", 5, 3);
+  eq(b2.dispatched, 1, "待機が1人なら1人だけ"); eq(LB.dispatchBatch(carol, "hrmhrm_mine", 2, 3).reason, "noIdle", "待機がいなければ派遣できない");
+  // まとめて完了
+  eq(LB.countReady(carol), 0, "期日前は完了できる人がいない"); eq(LB.collectAllReady(carol).length, 0, "期日前は回収されない");
+  const poolBefore = FA.getPool()["minecraft:diamond"] ?? 0;
+  W.day += 3;
+  eq(LB.countReady(carol), 4, "期日が来ると4人とも完了できる");
+  const rs = LB.collectAllReady(carol);
+  eq(rs.length, 4, "4人まとめて回収"); eq(rs.every((x) => x.ok && !x.accident), true, "事故なし");
+  eq(LB.getEmployees(carol).every((e) => e.status === "idle"), true, "全員が待機に戻る");
+  eq((FA.getPool()["minecraft:diamond"] ?? 0) - poolBefore, 4 * Math.max(1, Math.floor((20 * 3 * PO.getPolicyParam("dispatch_output_ratio")) / 1.5)), "産出がまとめてプールに入る");
+  eq(LB.collectAllReady(carol).length, 0, "二重には回収されない");
+}
+
 // ---- 6. 初めてのアルバイト ----
 const mkNewbie = (name, { full = false } = {}) => {
   const p = mkPlayer(name);

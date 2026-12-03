@@ -15,6 +15,7 @@ import {
   LOT_MIN_UNITS
 } from "../data/village-pricing-data.js";
 import { PRICING_RECIPES } from "../data/pricing-recipes-data.js";
+import { autoRecipe } from "../data/vanilla-auto.js";
 
 // ==========================================
 // 統一プライシングエンジン (dev/pricing-guide.md 参照)
@@ -103,6 +104,9 @@ function itemCost(itemId, opts, trail) {
   const node = PRICING_RECIPES[itemId];
   if (node) return nodeCost(node, opts, [...trail, itemId]);
 
+  // レシピ表にない minecraft: の品は、IDの形から自動で値付けする(染色品・木の建材・階段・道具など。data/vanilla-auto.js)
+  const auto = autoRecipe(itemId);
+  if (auto) return nodeCost(auto, opts, [...trail, itemId]);
   warnOnce("no recipe for " + itemId + " (using generic gather default)");
   return getGatherCost(itemId, opts);
 }

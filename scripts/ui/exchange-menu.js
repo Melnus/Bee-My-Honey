@@ -5,17 +5,19 @@ import { calendarLine, anniversariesOn, fixedFestivalLines, formatDate } from ".
 import { buildSparkline } from "../economy/market-engine.js";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { getLang, t } from "../i18n/lang.js";
+import { prefOn, setPref } from "../common/prefs.js";
 import { STR } from "../i18n/strings.js";
 import { getAccount } from "../economy/bank.js";
 import { getPolicyParam } from "../economy/policy.js";
 import { hasCard, getAvailableCredit } from "../economy/mail-order.js";
 import {
   referencePrice, exchangeTree, groupItems, itemInfo, listOffers, quote, buy, marketInfo, marketPrice, sellToMarket, MAX_BUY_QTY, searchItems, getPool, getInbox, listMyListings,
-  createListing, cancelListing, listingFee, deliverInbox, shulkerContents, pullToPool, itemTrend
+  createListing, cancelListing, listingFee, deliverInbox, shulkerContents, pullToPool, pushFromPool, itemTrend
 } from "../economy/exchange.js";
 import { getFoodCategory, NEVER_SPOIL_ITEMS, FOOD_CATEGORY } from "../data/food-data.js";
 import { getFmItem } from "../data/fresh-market-data.js";
 import { openFreshMarket } from "./fresh-market-menu.js";
+import { openGiftCardShop } from "./gift-card-menu.js";
 import { promptQuantity } from "./shared.js";
 import {
   openCatalog, openBargainCorner, openPrimeMenu, openCardManagement, openDebtReliefMenu
@@ -114,11 +116,27 @@ function openCustomerService(player) {
     .body(t(lang, STR.exCustomerBody))
     .button(t(lang, STR.exBtnPrime))
     .button(t(lang, STR.exBtnCard))
+    .button(t(lang, STR.exBtnDisplay))
     .button(t(lang, STR.back));
   guard(form.show(player).then((res) => {
-    if (res.canceled || res.selection === 2) return openExchangeMenu(player);
+    if (res.canceled || res.selection === 3) return openExchangeMenu(player);
     if (res.selection === 0) return openPrimeMenu(player, openCustomerService);
     if (res.selection === 1) return openCardManagement(player, openCustomerService);
+    if (res.selection === 2) return openDisplaySettings(player);
+  }));
+}
+
+// ---- 表示設定 (プレイヤー個人。サーバー設定ではない) ----
+const DISPLAY_PREFS = [["hint", "dsHint"], ["progress", "dsProgress"], ["rot", "dsRot"], ["guide", "dsGuide"]];
+function openDisplaySettings(player) {
+  const lang = getLang(player);
+  const form = new ModalFormData().title(t(lang, STR.dsTitle));
+  for (const [k, s] of DISPLAY_PREFS) form.toggle(t(lang, STR[s]), { defaultValue: prefOn(player, k) });
+  guard(form.show(player).then((res) => {
+    if (res.canceled) return openCustomerService(player);
+    DISPLAY_PREFS.forEach(([k], i) => setPref(player, k, !!res.formValues[i]));
+    player.sendMessage("§a" + t(lang, STR.dsSaved));
+    return openCustomerService(player);
   }));
 }
 
@@ -134,7 +152,7 @@ function openItemCategories(player) {
   form.button(t(lang, STR.back));
   guard(form.show(player).then((res) => {
     if (res.canceled || res.selection === tree.length + 1) return openExchangeMenu(player);
-    if (res.selection === tree.length) { player.sendMessage(t(lang, STR.exIntangibleMsg)); return openItemCategories(player); }
+    if (res.selection === tree.length) return openGiftCardShop(player, () => openItemCategories(player));
     openGroupList(player, tree[res.selection].key);
   }));
 }
@@ -380,18 +398,36 @@ function openPoolList(player) {
 
 function openPoolItem(player, itemId) {
   const lang = getLang(player);
-  if (!marketInfo(itemId)) return openListForm(player, itemId);
   const name = exItemName(lang, itemId);
+  const have = getPool(player.id)[itemId] ?? 0;
+  const tradable = !!marketInfo(itemId);
   const form = new ActionFormData()
     .title(name)
-    .body(t(lang, STR.exPoolItemBody, name, getPool(player.id)[itemId] ?? 0, marketPrice(itemId)))
-    .button(t(lang, STR.exBtnListThis2))
-    .button(t(lang, STR.exBtnSellMarket))
-    .button(t(lang, STR.back));
+    .body(tradable ? t(lang, STR.exPoolItemBody, name, have, marketPrice(itemId)) : t(lang, STR.exPoolItemBodyNoMarket, name, have));
+  const acts = [];
+  if (tradable) { form.button(t(lang, STR.exBtnListThis2)); acts.push("list"); form.button(t(lang, STR.exBtnSellMarket)); acts.push("sell"); }
+  else { form.button(t(lang, STR.exBtnListThis2)); acts.push("list"); }
+  form.button(t(lang, STR.exBtnReturnShulker)); acts.push("return");
+  form.button(t(lang, STR.back));
   guard(form.show(player).then((res) => {
-    if (res.canceled || res.selection === 2) return openPoolList(player);
-    if (res.selection === 0) return openListForm(player, itemId);
-    startSellMarket(player, itemId, null, () => openPoolList(player));
+    if (res.canceled || res.selection === acts.length) return openPoolList(player);
+    const act = acts[res.selection];
+    if (act === "list") return openListForm(player, itemId);
+    if (act === "sell") return startSellMarket(player, itemId, null, () => openPoolList(player));
+    promptQuantity(player, {
+      title: name,
+      max: have,
+      onSubmit: (qty) => {
+        const r = pushFromPool(player, itemId, qty);
+        if (!r.ok) player.sendMessage(t(lang, r.reason === "unloaded" ? STR.exDeliverUnloaded : r.reason === "not_in_pool" ? STR.exReturnNotInPool : STR.exDeliverNoBinding));
+        else {
+          if (r.moved > 0) player.sendMessage(t(lang, STR.exReturnDone, name, r.moved));
+          if (r.left > 0) player.sendMessage(t(lang, STR.exReturnPartial, r.left));
+        }
+        openPoolList(player);
+      },
+      onBack: () => openPoolItem(player, itemId)
+    });
   }));
 }
 

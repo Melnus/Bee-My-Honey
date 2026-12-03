@@ -2,6 +2,7 @@ import * as mc from "@minecraft/server";
 import { stackKey } from "./variant-items.js";
 import { stackFreshness } from "./freshness-lore.js";
 import { getPrivateShulkerBlock } from "./private-shulker.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 運搬の持ち物 / Carrying  (チケットB: 運んでよ・緊急調達。運搬は手持ちでも専用シュルカーでも可)
@@ -25,7 +26,7 @@ function slotsOf(player, getBlock) {
     const b = getPrivateShulkerBlock(player.id, getBlock);
     const c = b ? b.getComponent("minecraft:inventory")?.container : null;
     if (c) out.push(c);
-  } catch (e) { /* シュルカーを読めなければ手持ちだけ */ }
+  } catch (e) { noteError("economy/carry:slotsOf:L28", e); /* シュルカーを読めなければ手持ちだけ */ }
   return out;
 }
 

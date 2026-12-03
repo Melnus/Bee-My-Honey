@@ -1,6 +1,7 @@
 import * as mc from "@minecraft/server";
 import { getBinding } from "./private-shulker.js";
 import { companyOf } from "./core-registry.js";
+import { hasTradeLicense } from "./trade-license.js";
 import { completeFirstJob, hasWorkHistory, hasDeliveredQuest, FIRST_JOB_TITLE } from "./quest-board.js";
 
 // ==========================================
@@ -100,4 +101,31 @@ export function giveRewards(player, rewards) {
     } catch (e) { console.warn("[BeeMyHoney] tutorial reward: " + e); }
   }
   return given;
+}
+
+// ==========================================
+// 続きのクエスト(職能ライセンス) / Follow-up quests after the tutorial
+// ------------------------------------------
+// 導入クエストが終わった(または出さなかった)あとに、持っている職能ライセンスに合わせて出る。
+// スタッフサービスの欄に「〇〇を始めよう」が出て、受け取ると、始めるための道具(スポーンエッグ)がもらえる。1人1回。
+// 追加は、この表に1行足すだけ(文言は strings.js の bonus* )。
+// ==========================================
+export const BONUS_QUESTS = [
+  { id: "bee_start", license: "beekeeper", title: { ja: "養蜂を始めよう", en: "Start Beekeeping" }, bodyKey: "bonusBeeBody",
+    rewards: [{ id: "minecraft:bee_spawn_egg", n: 2 }] },
+  { id: "dairy_start", license: "dairy", title: { ja: "酪農を始めよう", en: "Start Dairy Farming" }, bodyKey: "bonusDairyBody",
+    rewards: [{ id: "minecraft:cow_spawn_egg", n: 2 }, { id: "minecraft:pig_spawn_egg", n: 2 }, { id: "minecraft:chicken_spawn_egg", n: 2 }] }
+];
+const bonusFlag = (id) => `tut_bonus_${id}`;
+export function availableBonusQuests(player) {
+  if (isTutorialActive(player)) return []; // 導入クエストの途中は、そちらを先に
+  return BONUS_QUESTS.filter((q) => hasTradeLicense(player, q.license) && !player.getDynamicProperty(bonusFlag(q.id)));
+}
+// 受け取る。戻り値 { ok, quest, given }。reason: notAvailable
+export function claimBonusQuest(player, id) {
+  const q = availableBonusQuests(player).find((x) => x.id === id);
+  if (!q) return { ok: false, reason: "notAvailable" };
+  const given = giveRewards(player, q.rewards);
+  player.setDynamicProperty(bonusFlag(q.id), true);
+  return { ok: true, quest: q, given };
 }

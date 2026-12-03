@@ -3,6 +3,8 @@ import { creditEmeralds, debitEmeralds, FLOW } from "./ledger.js";
 import { getAccount } from "./bank.js";
 import { getPolicyParam } from "./policy.js";
 import { scaleEInt } from "./price-level.js";
+import { listCores } from "./core-registry.js";
+import { getEntityAccount, saveEntityAccount } from "./account.js";
 
 // ==========================================
 // 個人間の送金 / Player-to-Player Transfer
@@ -52,4 +54,24 @@ export function transferEmeralds(from, to, amount) {
   from.setDynamicProperty("xfer_sum", (from.getDynamicProperty("xfer_day") === day ? (from.getDynamicProperty("xfer_sum") ?? 0) : 0) + n);
   from.setDynamicProperty("xfer_day", day);
   return { ok: true, amount: n, fee };
+}
+
+// 自分の会社への入金。送り先として「自分が社長の会社」を選べる。自分の財布から会社の口座へ移すだけなので、手数料も1日の上限もない。
+// ledger には transfer_out(お金の移動)として残り、会社の口座は acct.ownerInjection に積み上がる。
+export function listOwnCompanies(player) {
+  return listCores("company").filter((c) => c.ownerId === player.id);
+}
+// reason: "bad_amount" | "not_owner" | "no_account" | "insufficient_funds"
+export function depositToCompany(player, core, amount) {
+  const n = Math.floor(amount);
+  if (!(n > 0)) return { ok: false, reason: "bad_amount" };
+  if (!core || core.kind !== "company" || core.ownerId !== player.id) return { ok: false, reason: "not_owner" };
+  const acct = getEntityAccount(core.id);
+  if (!acct) return { ok: false, reason: "no_account" };
+  if (getAccount(player).emeralds < n) return { ok: false, reason: "insufficient_funds" };
+  debitEmeralds(player, n, FLOW.TRANSFER_OUT, { to: String(core.name ?? core.id) });
+  acct.cash += n;
+  acct.ownerInjection = (acct.ownerInjection ?? 0) + n;
+  saveEntityAccount(acct);
+  return { ok: true, amount: n };
 }

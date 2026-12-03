@@ -1,4 +1,5 @@
 import { FOOD_SHELF_LIFE_TICKS, getFoodCategory } from "../data/food-data.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 鮮度スタンプの読み取り(純粋な部分) / Freshness Lore Stamp (pure helpers)
@@ -23,7 +24,7 @@ export function readLoreStamp(stack) {
       const all = m[1].replace(/§/g, "");
       return { age: parseInt(all.slice(0, HEX_LEN), 16), seen: parseInt(all.slice(HEX_LEN), 16) };
     }
-  } catch (e) { /* loreを読めない */ }
+  } catch (e) { noteError("economy/freshness-lore:readLoreStamp:L26", e); /* loreを読めない */ }
   return null;
 }
 
@@ -39,12 +40,12 @@ export function stackFreshness(stack) {
     if (!category) return null;
     const st = readLoreStamp(stack);
     return st ? freshnessPercent(st.age, category) : null;
-  } catch (e) { return null; }
+  } catch (e) { noteError("economy/freshness-lore:stackFreshness:L43", e); return null; }
 }
 
 // 鮮度の行(自前の行)を除いた説明文。ほかの説明文が残っているかの判定に使う。
 export function loreWithoutFreshness(stack) {
-  try { return (stack.getLore?.() ?? []).filter((l) => !isFreshnessLine(l)); } catch (e) { return ["?"]; }
+  try { return (stack.getLore?.() ?? []).filter((l) => !isFreshnessLine(l)); } catch (e) { noteError("economy/freshness-lore:loreWithoutFreshness:L48", e); return ["?"]; }
 }
 
 // 取引所に出せる鮮度か(スタンプがなければ出せる)。

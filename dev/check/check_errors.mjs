@@ -1,0 +1,24 @@
+// 握り潰されたエラーの記録(diag/errors.js)の検算。
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+const root = path.resolve(process.argv[2] ?? "scripts");
+const E = await import(pathToFileURL(path.join(root, "diag/errors.js")).href);
+let errors = 0;
+const eq = (a, b, m) => { if (a !== b) { errors++; console.log(`NG  ${m}: ${a} vs ${b}`); } };
+const warn = console.warn; const logged = []; console.warn = (m) => logged.push(m);
+E.clearErrors();
+for (let i = 0; i < 12; i++) E.noteError("a:f:L1", new Error("boom"));
+E.noteError("b:g:L2", new Error("LocationInUnloadedChunkError: chunk not loaded"));
+E.noteError("c:h:L3", "文字列のエラー");
+console.warn = warn;
+const rep = E.errorReport();
+eq(rep.length, 2, "想定内のエラーは一覧の既定から外れる(boom と 文字列だけ)");
+eq(rep[0].where, "a:f:L1", "回数の多い順"); eq(rep[0].count, 12, "同じ場所・同じメッセージはまとめて数える");
+eq(E.errorReport({ expected: true }).length, 3, "expected を付けると想定内も出る");
+eq(logged.length, 3, "コンテンツログへは 1回目・10回目と 別の場所の1回目 だけ(洪水を避ける)");
+eq(E.errorReport({ all: true }).length, 2, "all の既定でも想定内は外れる(expected と併用)");
+E.noteError("d:i:L4", null);
+eq(E.errorSiteCount(), 4, "null を渡しても落ちない");
+E.clearErrors(); eq(E.errorSiteCount(), 0, "clear で消える");
+console.log(errors ? errors + " failure(s)" : "OK");
+process.exit(errors ? 1 : 0);

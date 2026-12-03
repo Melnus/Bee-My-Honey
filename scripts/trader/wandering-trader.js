@@ -1,6 +1,7 @@
 import { system } from "@minecraft/server";
 import { getLang, t } from "../i18n/lang.js";
 import { STR } from "../i18n/strings.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 巣箱インタラクト判定 / 行商人召喚
@@ -13,7 +14,7 @@ export function hasFlowerPotAbove(block) {
     const above = block.above();
     if (!above) return false;
     return above.typeId === "minecraft:flower_pot" || above.typeId.startsWith("minecraft:potted_");
-  } catch (e) {
+  } catch (e) { noteError("trader/wandering-trader:hasFlowerPotAbove:L17", e);
     return false;
   }
 }
@@ -57,9 +58,7 @@ function despawnNearbyTraders(dimension, anchor) {
     for (const trader of nearby) {
       try {
         trader.remove(); // 死亡演出なしで静かに消す
-      } catch (e) {
-        // 既に無効な場合は無視
-      }
+      } catch (e) { noteError("trader/wandering-trader:despawnNearbyTraders:L60", e); /* 既に無効な場合は無視 */ }
     }
   } catch (e) {
     console.warn("[BeeMyHoney] Trader despawn error: " + e);
@@ -84,9 +83,7 @@ function removeLeadItemsNear(dimension, location) {
       try {
         const stack = entity.getComponent("minecraft:item")?.itemStack;
         if (stack && stack.typeId === "minecraft:lead") entity.remove();
-      } catch (e) {
-        // 既に無効な場合は無視
-      }
+      } catch (e) { noteError("trader/wandering-trader:removeLeadItemsNear:L87", e); /* 既に無効な場合は無視 */ }
     }
   } catch (e) {
     console.warn("[BeeMyHoney] Lead cleanup error: " + e);
@@ -109,9 +106,7 @@ function despawnNearbyTraderLlamas(dimension, anchor) {
         const { x, y, z } = llama.location;
         llama.remove();
         removedAt.push({ x, y, z });
-      } catch (e) {
-        // 既に無効な場合は無視
-      }
+      } catch (e) { noteError("trader/wandering-trader:despawnNearbyTraderLlamas:L112", e); /* 既に無効な場合は無視 */ }
     }
   } catch (e) {
     console.warn("[BeeMyHoney] Trader llama despawn error: " + e);
@@ -176,7 +171,7 @@ export function startTraderTetherLoop() {
       if (distSq > TRADER_LEASH_RADIUS * TRADER_LEASH_RADIUS) {
         tethered.entity.teleport(tethered.anchor);
       }
-    } catch (e) {
+    } catch (e) { noteError("trader/wandering-trader:(コールバック: runInterval):L174", e);
       TETHERED_TRADERS.splice(i, 1);
     }
   }

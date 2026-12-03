@@ -9,7 +9,6 @@ import { openBankingMenu } from "./bank-menu.js";
 import { openForexMenu } from "./forex-menu.js";
 import { openStockMarketMenu } from "./stock-menu.js";
 import { openFuturesMenu } from "./futures-menu.js";
-import { openWalletMenu } from "./wallet-menu.js";
 
 // ==========================================
 // UI メニュー実装 / メインメニュー・言語設定
@@ -27,7 +26,6 @@ export function openTradingMenu(player) {
     .button(t(lang, STR.btnForex), "textures/items/gold_ingot")
     .button(t(lang, STR.btnStock, Object.keys(STOCKS).length), "textures/items/iron_ingot")
     .button(t(lang, STR.btnFutures), "textures/blocks/flower_tulip_red")
-    .button(t(lang, STR.btnWallet), "textures/items/honeycomb")
     .button(t(lang, STR.btnLang, lang));
 
   form.show(player).then((res) => {
@@ -37,8 +35,7 @@ export function openTradingMenu(player) {
       case 1: openForexMenu(player); break;
       case 2: openStockMarketMenu(player); break;
       case 3: openFuturesMenu(player); break;
-      case 4: openWalletMenu(player); break;
-      case 5: openLanguageMenu(player); break;
+      case 4: openLanguageMenu(player); break;
     }
   }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
 }

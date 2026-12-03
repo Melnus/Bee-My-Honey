@@ -53,7 +53,7 @@ eq(CAL.anniversariesOn(63).length, 0, "ふつうの日は記念日なし");
 eq(CAL.nextAnniversary(0).id, "rest", "次の記念日"); eq(CAL.nextAnniversary(0).inDays, 62, "あと62日");
 ok(CAL.calendarLine("ja", 62).includes("慰労祭"), "当日は記念日の名前が出る"); ok(CAL.calendarLine("ja", 0).includes("あと62日"), "ふだんは次の記念日");
 // 戦勝記念日: 初めて村の英雄を得た日付を記録 → 翌年から、その日に全員へ付与
-const mkP = (hero) => { const m = new Map(); return { getEffect: () => (hero ? {} : undefined), addEffect(id, t, o) { (this.fx ??= []).push(id); }, getDynamicProperty: (k) => m.get(k), setDynamicProperty: (k, v) => m.set(k, v) }; };
+const mkP = (hero) => { const m = new Map(); return { getEffects: () => (hero ? [{ typeId: "minecraft:hero_of_the_village" }] : []), addEffect(id, t, o) { (this.fx ??= []).push(id); }, getDynamicProperty: (k) => m.get(k), setDynamicProperty: (k, v) => m.set(k, v) }; };
 eq(CAL.getVictoryDay(), null, "はじめは記録なし");
 // カレンダー表示: 未登録の表示 / 固定祭のあと何日 / 管理コマンドの出力
 ok(CAL.worldRecordLine("victory", "ja").includes("未登録"), "戦勝記念日は未登録と出る"); ok(CAL.worldRecordLine("villagers", "ja").includes("未登録"), "村民の日も未登録と出る");
@@ -70,7 +70,7 @@ eq(CAL.anniversariesOn(300).some((a) => a.id === "victory"), false, "記録し�
 const vday = 300 + 252; // 翌年の同じ月日
 ok(CAL.anniversariesOn(vday).some((a) => a.id === "victory"), "翌年の同じ日は戦勝記念日");
 const p1 = mkP(false), p2 = mkP(false);
-eq(CAL.patrolHero([p1, p2], vday), 2, "その日いる全員に村の英雄を付ける"); eq(p1.fx[0], "village_hero", "村の英雄");
+eq(CAL.patrolHero([p1, p2], vday), 2, "その日いる全員に村の英雄を付ける"); eq(p1.fx[0], "minecraft:hero_of_the_village", "村の英雄(名前空間つきのID)");
 eq(CAL.patrolHero([p1, p2], vday), 0, "同じ日に二重には付けない");
 eq(CAL.patrolHero([p1], vday + 1), 0, "記念日でない日には付けない");
 // 村民の日

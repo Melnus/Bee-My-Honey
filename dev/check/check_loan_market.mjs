@@ -26,6 +26,7 @@ const T = await imp("economy/transfer.js");
 const ES = await imp("economy/entity-stock.js");
 const CR = await imp("economy/credit.js");
 const L = await imp("economy/ledger.js");
+const ST = await imp("economy/loan-store.js");
 const A = await imp("economy/account.js");
 const C = await imp("economy/core-registry.js");
 const H = await imp("economy/hrmhrm.js");
@@ -73,9 +74,9 @@ H.ensureHrmhrmAccount();
   eq(bal(lender), 5_000_000 - amount, "貸し手から引かれる"); eq(bal(borrower), amount, "借り手に入る");
   eq(LO.hasActiveLoan(borrower), true, "借り手はローン中"); eq(LO.hasActiveLending(lender), true, "貸し手は貸付中");
   eq(M.getRequests().length, 0, "引き受けた依頼は消える");
-  eq(M.postPlayerRequest(borrower, 0).reason, "already_active", "ローン中は依頼を出せない");
+  eq(M.postPlayerRequest(borrower, 0).reason, "over_limit", "資産が無いまま借りた後は、余力が無く追加で依頼できない");
   // 週次: 借り手の返済が貸し手に届く(銀行のカテゴリではなくp2p)
-  const weekly = borrower.getDynamicProperty("cr_loan_weekly_payment");
+  const weekly = ST.getLoans(borrower)[0].weekly;
   borrower.setDynamicProperty("acc_emeralds", weekly * 20);
   const hrRecBefore = A.getEntityAccount("hrmhrm").receivables;
   LO.applyLoanBilling();
@@ -99,7 +100,7 @@ H.ensureHrmhrmAccount();
   eq(rr.closed, true, "完済");
   eq(CR.getCreditScore(borrower), score0, "個人間ローンの完済では信用スコアは上がらない");
   eq(LO.hasActiveLending(lender), false, "完済で貸し手のスロットが空く");
-  eq(borrower.getDynamicProperty("cr_loan_lender"), undefined, "貸し手の記録が消える");
+  eq(ST.getLoans(borrower).length, 0, "借入の記録が消える");
 }
 
 // ---- 依頼の取り下げ・期限切れ(7日以上で、週の締めに消える) ----
@@ -215,9 +216,9 @@ const spec = (kind, name) => ({ kind, dimId: "overworld", x: (X += 200), y: 64, 
   W.day += 7 * (rq.weeks + 4 + 1);
   M.deliverMail(l);
   eq(LO.hasActiveLending(l), false, "期間+猶予を過ぎたら貸し倒れで閉じる");
-  eq(l.getDynamicProperty("loan_lent_lid"), undefined, "貸付の識別も消える");
+  eq(ST.getLends(l).length, 0, "貸付の記録も消える");
   // 閉じたあとに別の貸付をした場合、古い貸付の完了通知で新しいスロットを消さない
-  b.setDynamicProperty("cr_loan_balance", 0); b.setDynamicProperty("cr_loan_lender", undefined); b.setDynamicProperty("cr_loan_lid", undefined);
+  ST.saveLoans(b, []);
   const b2 = mkPlayer("yan", 200_000); M.postPlayerRequest(b2, 0);
   const rq2 = M.listOpenRequests(l).find((x) => x.bid === b2.id);
   M.fillRequest(l, rq2.id);
@@ -259,6 +260,95 @@ const spec = (kind, name) => ({ kind, dimId: "overworld", x: (X += 200), y: 64, 
   eq(T.listTransferTargets(s).some((p) => p.id === s.id), false, "候補に自分は出ない");
   const fl = L.getWeekFlows(Math.floor(W.getDay() / 7));
   if (!(fl.out.transfer_out >= 300) || fl.out.transfer_out !== fl.in.transfer_in) fail("台帳: transfer_out と transfer_in は同額で釣り合う " + fl.out.transfer_out + " / " + fl.in.transfer_in);
+}
+
+// ---- 複数件の貸し借り(0.7.0): 枠は無く、資産に応じた余力の範囲で何件でも ----
+{
+  const lender = mkPlayer("multi_l", 10_000_000);
+  const cap0 = LO.lendLimit(lender);
+  eq(cap0, 5_000_000, "貸せる余力 = 資産の半分");
+  // 3人の借り手の依頼を順に引き受ける
+  const bs = [mkPlayer("mb1", 0), mkPlayer("mb2", 0), mkPlayer("mb3", 0)];
+  const amounts = [];
+  for (const b of bs) {
+    b.setDynamicProperty("acc_emeralds", 100_000);
+    const p = M.postPlayerRequest(b, 1); if (!p.ok) fail("依頼: " + JSON.stringify(p));
+    b.setDynamicProperty("acc_emeralds", 0);
+  }
+  for (const b of bs) {
+    const rq = M.listOpenRequests(lender).find((x) => x.bid === b.id);
+    const f = M.fillRequest(lender, rq.id);
+    if (!f.ok) fail("同じ貸し手が続けて貸せる: " + JSON.stringify(f));
+    amounts.push(rq.amount);
+  }
+  eq(ST.getLends(lender).length, 3, "貸付が3件並ぶ");
+  eq(ST.totalLentPrincipal(lender), amounts[0] + amounts[1] + amounts[2], "貸している元本の合計");
+  eq(LO.hasActiveLending(lender), true, "貸付中");
+  // 余力は、貸している元本の合計を引いた残り
+  const lentSum = ST.totalLentPrincipal(lender);
+  eq(LO.lendLimit(lender), Math.floor((10_000_000 - lentSum + lentSum) * 0.5) - lentSum, "余力 = 資産×比率 − 貸している元本");
+  // 余力を超える依頼は貸せない
+  const whale = mkPlayer("whale", 0); whale.setDynamicProperty("acc_emeralds", 100_000_000);
+  M.postPlayerRequest(whale, 4); whale.setDynamicProperty("acc_emeralds", 0);
+  const small = mkPlayer("smallpot", 100_000);
+  const rqw = M.listOpenRequests(small).find((x) => x.bid === whale.id);
+  eq(M.fillRequest(small, rqw.id).reason, "over_lend_limit", "余力を超える貸付は拒否");
+  // 完了の通知は、同じ貸付(lid)だけを閉じる
+  M.mailTo(lender.id, { k: "pay", a: 10, name: "mb1", weeksLeft: 3, lid: ST.getLends(lender)[0].lid });
+  eq(ST.getLends(lender)[0].weeksLeft, 3, "返済の通知で残り週数が進む");
+  const closeLid = ST.getLends(lender)[1].lid;
+  M.mailTo(lender.id, { k: "close", ok: true, name: "mb2", lid: closeLid });
+  eq(ST.getLends(lender).length, 2, "完了の通知で、その1件だけが閉じる");
+  eq(ST.getLends(lender).some((l) => l.lid === closeLid), false, "閉じたのは通知の貸付");
+}
+
+// ---- 複数の借入: 銀行から何件でも(2件目から余力が必要)、週次は1件ずつ、延滞があれば新規借入は止まる ----
+{
+  const b = mkPlayer("multi_b", 0);
+  CR.adjustCredit?.(b, "loanPaidOff");
+  b.setDynamicProperty("cr_score", 800);
+  const r1 = LO.applyForLoan(b, 0);
+  if (!r1.approved) fail("最初の1件は審査だけで借りられる: " + JSON.stringify(r1));
+  eq(LO.applyForLoan(b, 0).reason, "over_limit", "2件目は余力が必要");
+  b.setDynamicProperty("acc_emeralds", 1_000_000);
+  const r2 = LO.applyForLoan(b, 0);
+  if (!r2.approved) fail("余力があれば2件目も借りられる: " + JSON.stringify(r2));
+  eq(ST.getLoans(b).length, 2, "借入が2件");
+  eq(ST.totalLoanBalance(b), r1.totalDue + r2.totalDue, "残高の合計");
+  eq(CR.getCreditInfo(b).loanBalance, r1.totalDue + r2.totalDue, "信用情報の借入残高は合計");
+  eq(CR.getCreditInfo(b).loanCount, 2, "契約件数");
+  // 週次: 1件ずつ引き落とす
+  const before = bal(b);
+  LO.applyLoanBilling();
+  eq(before - bal(b), r1.weeklyPayment + r2.weeklyPayment, "2件ぶんが引き落とされる");
+  // 現金が足りない週: 延滞が付き、新規借入と依頼が止まる
+  b.setDynamicProperty("acc_emeralds", 0);
+  LO.applyLoanBilling();
+  eq(ST.getLoans(b).every((l) => l.overdue === 1), true, "どちらも延滞1週");
+  eq(LO.hasOverdueLoan(b), true, "延滞あり");
+  eq(LO.applyForLoan(b, 0).reason, "overdue", "延滞中は銀行から借りられない");
+  eq(M.postPlayerRequest(b, 0).reason, "overdue", "延滞中は依頼も出せない");
+  // 1件だけ払えた週: 払えた1件の延滞は消え、もう1件は延滞のまま
+  const loans = ST.getLoans(b); const first = loans[0];
+  b.setDynamicProperty("acc_emeralds", first.weekly);
+  LO.applyLoanBilling();
+  const after = ST.getLoans(b);
+  eq(after.find((l) => l.id === first.id).overdue, 0, "払えた借入の延滞は解ける");
+  eq(after.find((l) => l.id !== first.id).overdue, 2, "払えなかった借入は延滞が続く");
+  eq(LO.hasOverdueLoan(b), true, "まだ延滞がある");
+  // 4週続くと、その1件だけが打ち切られる
+  const second = after.find((l) => l.id !== first.id);
+  for (let i = 0; i < 2; i++) { b.setDynamicProperty("acc_emeralds", 0); LO.applyLoanBilling(); }
+  eq(ST.getLoans(b).some((l) => l.id === second.id), false, "4週延滞した借入は打ち切られる");
+  eq(ST.getLoans(b).some((l) => l.id === first.id), true, "ほかの借入は残る");
+  // 借り手が延滞中の依頼は貸せない
+  const lender2 = mkPlayer("multi_l2", 5_000_000);
+  const bb = mkPlayer("late_b", 0);
+  bb.setDynamicProperty("acc_emeralds", 100_000);
+  const post = M.postPlayerRequest(bb, 0); if (!post.ok) fail("依頼: " + JSON.stringify(post));
+  ST.saveLoans(bb, [{ id: 1, balance: 100, weekly: 10, weeksLeft: 5, principalLeft: 90, overdue: 1 }]);
+  const rq = M.listOpenRequests(lender2).find((x) => x.bid === bb.id);
+  eq(M.fillRequest(lender2, rq.id).reason, "borrower_overdue", "延滞中の借り手には貸せない");
 }
 
 console.log(errors ? errors + " failure(s)" : "OK");

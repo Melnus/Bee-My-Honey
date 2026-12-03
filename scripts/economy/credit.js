@@ -1,3 +1,4 @@
+import { totalLoanBalance } from "./loan-store.js";
 // ==========================================
 // 信用情報スコア制度 / Credit Score System
 // ローン・クレジットカード(郵便販売)・保険・破産整理が共通で参照する
@@ -65,7 +66,7 @@ export function getCreditInfo(player) {
     score: getCreditScore(player),
 
     // 【借入】
-    loanBalance: player.getDynamicProperty("cr_loan_balance") ?? 0,
+    loanBalance: totalLoanBalance(player),
     loanCount: player.getDynamicProperty("cr_loan_count") ?? 0,
     loanOverdue: player.getDynamicProperty("cr_loan_overdue") ?? false,
 

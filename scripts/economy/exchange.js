@@ -16,6 +16,7 @@ import { getEntityAccount, createEntityAccount, saveEntityAccount } from "./acco
 import { getPrivateShulkerBlock, depositToPrivateShulker } from "./private-shulker.js";
 import { stackKey, makeStacks, isStaleStack } from "./variant-items.js";
 import { variantName, bookKey } from "../data/variant-items-data.js";
+import { noteError } from "../diag/errors.js";
 
 // ==========================================
 // 取引所 / Exchange  (dev/exchange-spec.md。0.5.6 の土台。UI・入口の置き換えは次)
@@ -41,7 +42,7 @@ const DAY_KEY = "bmh_ex_day";
 function readJson(key, fallback) {
   const raw = world.getDynamicProperty(key);
   if (typeof raw !== "string") return fallback;
-  try { return JSON.parse(raw) ?? fallback; } catch (e) { return fallback; }
+  try { return JSON.parse(raw) ?? fallback; } catch (e) { noteError("economy/exchange:readJson:L45", e); return fallback; }
 }
 function writeJson(key, value) {
   if (value === null || (typeof value === "object" && Object.keys(value).length === 0 && !Array.isArray(value))) world.setDynamicProperty(key, undefined);
@@ -168,10 +169,12 @@ export function searchItems(query, limit = 40) {
     const names = [normalizeQuery(info.ja), normalizeQuery(englishName(itemId)), normalizeQuery(itemId.replace(/^[a-z0-9_.-]+:/, ""))];
     const pos = names.map((n) => n.indexOf(q)).filter((i) => i >= 0);
     order++;
-    if (pos.length) hits.push({ itemId, ja: info.ja, cat: info.cat, group: info.group, rank: Math.min(...pos) === 0 ? 0 : 1, order });
+    // 並び: 名前が丸ごと一致 → 前方一致 → 部分一致(取引リストが増えても、ぴったりの品が先頭に来る)
+    const exact = names.some((n) => n === q);
+    if (pos.length) hits.push({ itemId, ja: info.ja, cat: info.cat, group: info.group, rank: exact ? 0 : Math.min(...pos) === 0 ? 1 : 2, len: (info.ja ?? "").length, order });
   }
-  hits.sort((a, b) => a.rank - b.rank || a.order - b.order);
-  return hits.slice(0, limit).map(({ rank, order, ...x }) => x);
+  hits.sort((a, b) => a.rank - b.rank || a.len - b.len || a.order - b.order);
+  return hits.slice(0, limit).map(({ rank, len, order, ...x }) => x);
 }
 
 // その分類の品目のうち、出品のある品。戻り値: [{ itemId, price(最安), qty }] ID順
@@ -270,7 +273,7 @@ export function createListing(player, itemId, qty, unitPrice) {
   const listing = { id: nextId(), sellerId: player.id, sellerName: player.name, itemId, qty, price: unitPrice, day, exp: day + getPolicyParam("exchange_listing_days") };
   list.push(listing);
   writeListings(itemId, list);
-  try { player.setDynamicProperty("tut_ex_listed", 1); } catch (e) {} // 導入クエスト「取引所に出品する」の印
+  try { player.setDynamicProperty("tut_ex_listed", 1); } catch (e) { noteError("economy/exchange:createListing:L273", e); } // 導入クエスト「取引所に出品する」の印
   return { ok: true, id: listing.id, fee };
 }
 
@@ -549,7 +552,7 @@ export function deliverInbox(player, getBlock) {
     if (d > 0) delivered[id] = d;
   }
   writeJson(inboxKey(player.id), leftover);
-  if (Object.keys(delivered).length) { try { player.setDynamicProperty("tut_ex_received", 1); } catch (e) {} } // 導入クエスト「取引所で買って受け取る」の印
+  if (Object.keys(delivered).length) { try { player.setDynamicProperty("tut_ex_received", 1); } catch (e) { noteError("economy/exchange:deliverInbox:L552", e); } } // 導入クエスト「取引所で買って受け取る」の印
   return { ok: true, delivered, left: leftover };
 }
 
@@ -594,6 +597,25 @@ export function pullToPool(player, itemId, qty, getBlock) {
   const moved = qty - need;
   if (moved > 0) addToPool(player.id, itemId, moved);
   return { ok: true, moved, staleSkipped };
+}
+
+// ---- 取引所プールから専用シュルカーへ戻す(0.7.0) ----
+// プールの品を qty 個、専用シュルカーへ入れる。先にプールから引いて、入りきらなかった・作れなかった分はプールへ戻す。
+//   戻り値: { ok:true, moved, left } | { ok:false, reason: "no_binding" | "unloaded" | "not_in_pool" }
+export function pushFromPool(player, itemId, qty, getBlock) {
+  qty = Math.floor(qty);
+  if (!(qty > 0)) return { ok: true, moved: 0, left: 0 };
+  if ((getPool(player.id)[itemId] ?? 0) < qty) return { ok: false, reason: "not_in_pool" };
+  const made = makeStacks(itemId, qty);
+  const buildable = made.reduce((a, st) => a + st.amount, 0);
+  if (!(buildable > 0)) return { ok: true, moved: 0, left: qty };
+  if (!takeFrom(poolKey, player.id, itemId, qty)) return { ok: false, reason: "not_in_pool" };
+  const res = depositToPrivateShulker(player.id, made, getBlock);
+  if (!res.ok) { addToPool(player.id, itemId, qty); return res; }
+  let notMoved = qty - buildable;
+  for (const st of res.leftover) notMoved += st.amount;
+  if (notMoved > 0) addToPool(player.id, itemId, notMoved);
+  return { ok: true, moved: qty - notMoved, left: notMoved };
 }
 
 // ---- 日次の処理: 期限切れの出品の片付け / HRMHRMの在庫の補充 ----
@@ -664,7 +686,7 @@ export function dailyUpkeep(day = world.getDay()) {
 const withNs = (x) => (x.includes(":") ? x : "minecraft:" + x);
 export function adminCommand(player, message) {
   const [cmd, a, b, c] = String(message ?? "").trim().split(/\s+/);
-  const say = (m) => { try { player.sendMessage(m); } catch (e) {} };
+  const say = (m) => { try { player.sendMessage(m); } catch (e) { noteError("economy/exchange:say:L686", e); } };
   const fmt = (o) => Object.entries(o).map(([k, v]) => `${k.replace("minecraft:", "")} x${v}`).join(", ") || "(none)";
   if (cmd === "pull") { const r = pullToPool(player, withNs(a), Number(b)); say(r.ok ? `pulled ${r.moved}` : r.reason); }
   else if (cmd === "list") { const r = createListing(player, withNs(a), Number(b), Number(c)); say(r.ok ? `listed #${r.id} (freight ${r.fee} E)` : r.reason); }
