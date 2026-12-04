@@ -6,7 +6,7 @@ import { getVillages, questSignAt, init_villages_index } from "../villages/index
 import { takeFromVillage } from "../villages/stock.js";
 import { getEstates, getCatalog, companyBuildRequest } from "../estates/index.js";
 import { init_base } from "./base.js";
-import { init_villages } from "../villages/villages.js";
+import { init_villages, requestWarehouse } from "../villages/villages.js";
 import { init_warehouse } from "../villages/warehouse.js";
 import { init_mine } from "../estates/mine.js";
 import { init_port } from "../estates/port.js";
@@ -18,7 +18,7 @@ import { onWorldReady } from "./ready.js";
 
 // BMH に口を渡す。BMH 全体はこの2組(villages / estates)を見に来る。無ければ「提供元なし」として何もしない(検算など)。
 setRvbProvider({
-    villages: { list: getVillages, take: takeFromVillage, questSignAt },
+    villages: { list: getVillages, take: takeFromVillage, questSignAt, requestWarehouse },
     estates: { list: getEstates, catalog: getCatalog, buildCompany: companyBuildRequest }
 });
 

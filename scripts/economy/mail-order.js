@@ -1,3 +1,4 @@
+import { tr } from "../common/bi.js";
 import { debitEmeralds, FLOW } from "./ledger.js";
 import { world, system } from "@minecraft/server";
 import { getAccount, giveItem, giveEnchantedItem } from "./bank.js";
@@ -283,11 +284,11 @@ export function applyCardBilling() {
       player.setDynamicProperty("cr_card_payment_count", (player.getDynamicProperty("cr_card_payment_count") ?? 0) + 1);
       adjustCredit(player, "cardPaymentOnTime");
       clearCardOverdue(player);
-      player.sendMessage(`§a[カード] 利息${interest}E込みで${pay}E返済。残高: ${balance}E`);
+      player.sendMessage(tr(player, `§a[カード] 利息${interest}E込みで${pay}E返済。残高: ${balance}E`, `§a[Card] Repaid ${pay}E including ${interest}E interest. Balance: ${balance}E`));
     } else {
       player.setDynamicProperty("cr_card_balance", balance); // 利息だけは残高に計上される
       recordCardOverdue(player);
-      player.sendMessage(`§c[カード] 最低返済額(${minPayment}E)を支払えませんでした。残高: ${balance}E`);
+      player.sendMessage(tr(player, `§c[カード] 最低返済額(${minPayment}E)を支払えませんでした。残高: ${balance}E`, `§c[Card] Could not pay the minimum payment (${minPayment}E). Balance: ${balance}E`));
     }
   }
 }

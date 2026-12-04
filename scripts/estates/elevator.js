@@ -7,6 +7,7 @@ import { estCache, estSave, estLive, showFormRetry } from "./estates.js";
 import { reportError } from "../common/base.js";
 import { estateVolumeAt } from "../common/tools.js";
 import { noteError } from "../diag/errors.js";
+import { tr, trW } from "../common/bi.js";
 
 
 
@@ -45,7 +46,7 @@ function elevAdopt(dim, rec) {
 
 function elevWriteSign(dim, rec, lx, y, lz, text) {
     const b = getBlockSafe(dim, { x: rec.ox + lx, y, z: rec.oz + lz });
-    if (!b) return "セルが読めない";
+    if (!b) return trW("セルが読めない", "unreadable cell");
     try {
         const sign = b.getComponent("minecraft:sign");
         if (!sign || typeof sign.setText !== "function") { reportError("エレベーター看板", new Error(`看板コンポーネントがありません (${b.typeId})`)); return b.typeId; }
@@ -70,10 +71,10 @@ export function initElevator(dim, rec) {
         put(49, y, 37, "\n↑\n↓");
         if (f.dy > 0) put(52, y, 34, "\n" + f.label);
     }
-    put(33, rec.oy + 2, 35, "\nData Center");
+    put(33, rec.oy + 2, 35, trW("\nデータセンター", "\nData Center"));
     if (bad.size) {
         const detail = [...bad].map(([t, n]) => `${t} x${n}`).join(", ");
-        try { server.world.sendMessage(`§c[BMH]§r エレベーター看板を書けませんでした (セルの中身: ${detail})`); } catch (e) { noteError("estates/elevator:initElevator:L75", e); }
+        try { server.world.sendMessage(trW(`§c[BMH]§r エレベーター看板を書けませんでした (セルの中身: ${detail})`, `§c[BMH]§r Could not write the elevator signs (cell contents: ${detail})`)); } catch (e) { noteError("estates/elevator:initElevator:L75", e); }
     }
     rec.elev = { y: rec.oy };
     estSave(rec);
@@ -115,14 +116,14 @@ async function openElevatorForm(player, rec) {
     const dim = server.world.getDimension(rec.dim);
     elevAdopt(dim, rec);
         elevRestoreFixtures(dim, rec); // 潰れたままのボタン・看板があれば戻す
-    if (elevJobs.has(rec.id)) { msg("§e[BMH エレベーター]§r 移動中です"); return; }
-    const form = new ActionFormData().title("エレベーター").body("何階に行きますか？");
-    for (const f of ELEV_FLOORS) form.button(f.label === "R" ? "R (屋上)" : f.label);
+    if (elevJobs.has(rec.id)) { msg(tr(player, "§e[BMH エレベーター]§r 移動中です", "§e[BMH Elevator]§r The elevator is moving")); return; }
+    const form = new ActionFormData().title(tr(player, "エレベーター", "Elevator")).body(tr(player, "何階に行きますか？", "Which floor?"));
+    for (const f of ELEV_FLOORS) form.button(f.label === "R" ? tr(player, "R (屋上)", "R (Roof)") : f.label);
     const res = await showFormRetry(player, form);
     if (!res || res.canceled || res.selection === undefined) return;
     const f = ELEV_FLOORS[res.selection];
     const targetY = rec.oy + f.dy;
-    if (targetY === rec.elev.y) { msg(`§e[BMH エレベーター]§r すでに ${f.label} にいます`); return; }
+    if (targetY === rec.elev.y) { msg(tr(player, `§e[BMH エレベーター]§r すでに ${f.label} にいます`, `§e[BMH Elevator]§r You are already on ${f.label}`)); return; }
     elevJobs.set(rec.id, { rec, targetY, label: f.label, riders: new Set([player.id]) });
 }
 
@@ -137,7 +138,7 @@ function stepElevators() {
                 elevJobs.delete(id);
                 estSave(rec);
                 elevRestoreFixtures(dim, rec); // 通り道で潰れたボタン・看板を戻す
-                for (const p of server.world.getAllPlayers()) if (job.riders.has(p.id)) { try { p.sendMessage(`§e[BMH エレベーター]§r ${job.label} に着きました`); } catch (e) { noteError("estates/elevator:stepElevators:L139", e); } }
+                for (const p of server.world.getAllPlayers()) if (job.riders.has(p.id)) { try { p.sendMessage(tr(p, `§e[BMH エレベーター]§r ${job.label} に着きました`, `§e[BMH Elevator]§r Arrived at ${job.label}`)); } catch (e) { noteError("estates/elevator:stepElevators:L139", e); } }
                 continue;
             }
             const dy = Math.sign(job.targetY - cur);

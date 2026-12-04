@@ -1,3 +1,4 @@
+import { tr } from "../common/bi.js";
 import { scaleEInt } from "./price-level.js";
 import { getItemBasePriceExact } from "./village-pricing.js";
 import { debitEmeralds, FLOW } from "./ledger.js";
@@ -87,7 +88,7 @@ export function applyInsuranceBilling() {
     } else {
       player.setDynamicProperty("cr_insurance_payment_ok", false);
       adjustCredit(player, "overdue");
-      player.sendMessage(`§c[保険] 保険料 ${premium}E が支払えず、未払い状態です。`);
+      player.sendMessage(tr(player, `§c[保険] 保険料 ${premium}E が支払えず、未払い状態です。`, `§c[Insurance] Could not pay the premium of ${premium}E; it is now unpaid.`));
     }
   }
 }
@@ -108,7 +109,7 @@ export function handleInsuranceDeath(player, damageSource) {
   }
 
   giveItem(player, type.payout.itemId, amount);
-  player.sendMessage(`§b[保険] ${type.name.ja}から補償を受け取りました。`);
+  player.sendMessage(tr(player, `§b[保険] ${type.name.ja}から補償を受け取りました。`, `§b[Insurance] You received a payout from ${type.name.en}.`));
 }
 
 export function startInsuranceDeathWatch() {

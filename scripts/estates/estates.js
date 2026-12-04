@@ -1,4 +1,6 @@
 // estates.js — 村・不動産まわりを機能ごとに分けたファイル
+import { tr, isJa, customName, bldName } from "../common/bi.js";
+import { itemLabel } from "../economy/item-names.js";
 import * as server from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 import { getBlockSafe } from "../common/util.js";
@@ -41,8 +43,8 @@ export async function showFormRetry(player, form, tries = 12) {
 
 export async function askYesNo(player, title, body) {
     const form = new ActionFormData().title(title).body(body);
-    form.button("はい");
-    form.button("いいえ");
+    form.button(tr(player, "はい", "Yes"));
+    form.button(tr(player, "いいえ", "No"));
     const res = await showFormRetry(player, form);
     if (!res || res.canceled || res.selection === undefined) return undefined;
     return res.selection === 0;
@@ -483,16 +485,18 @@ export function baseMaterialsOf(entry) {
     return cost;
 }
 
-export function matsList(mats, limit = 15) {
+export function matsList(mats, limit = 15, lang = "ja") {
+    const en = lang === "en";
     const entries = Object.entries(mats).sort((a, b) => b[1] - a[1]);
-    const lines = entries.slice(0, limit).map(([id, n]) => `・${itemNameJa(id)} x${n}`);
-    if (entries.length > limit) lines.push(`・ほか${entries.length - limit}種`);
+    const lines = entries.slice(0, limit).map(([id, n]) => `・${en ? itemLabel(id, "en") : itemNameJa(id)} x${n}`);
+    if (entries.length > limit) lines.push(en ? `・and ${entries.length - limit} more kinds` : `・ほか${entries.length - limit}種`);
     return lines.join("\n");
 }
 
-export function matsText(mats, limit = 6) {
-    const parts = Object.entries(mats).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${itemNameJa(id)} x${n}`);
-    return parts.slice(0, limit).join("、") + (parts.length > limit ? `、ほか${parts.length - limit}種` : "");
+export function matsText(mats, limit = 6, lang = "ja") {
+    const en = lang === "en";
+    const parts = Object.entries(mats).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${en ? itemLabel(id, "en") : itemNameJa(id)} x${n}`);
+    return parts.slice(0, limit).join(en ? ", " : "、") + (parts.length > limit ? (en ? `, and ${parts.length - limit} more kinds` : `、ほか${parts.length - limit}種`) : "");
 }
 
 
@@ -541,12 +545,12 @@ export function supplyCommand(player, args) {
     const key = (args[0] || "").replace("custom:", "");
     const entry = CUSTOMS.find((c) => c.id === "custom:" + key);
     let mats = null, label = "";
-    if (entry) { mats = baseMaterialsOf(entry); label = entry.name; }
+    if (entry) { mats = baseMaterialsOf(entry); label = customName(player, entry); }
     else if (COSTS[key]) {
         mats = COSTS[key];
-        for (const b in BUILDINGS) { const it = (BUILDINGS[b] || []).find((x) => x[0] === key); if (it) { label = `${it[2]} No.${it[1]}`; break; } }
+        for (const b in BUILDINGS) { const it = (BUILDINGS[b] || []).find((x) => x[0] === key); if (it) { label = bldName(player, `${it[2]} No.${it[1]}`); break; } }
     }
-    if (!mats) { msg(`§e[BMH 補給]§r 使い方: /scriptevent bmh:supply <id>  id は制作物 (${CUSTOMS.map((c) => c.id.replace("custom:", "")).join(" / ")}) か村の建物の構造物 id (例: plains_18_lectern)`); return; }
+    if (!mats) { msg(tr(player, `§e[BMH 補給]§r 使い方: /scriptevent bmh:supply <id>  id は制作物 (${CUSTOMS.map((c) => c.id.replace("custom:", "")).join(" / ")}) か村の建物の構造物 id (例: plains_18_lectern)`, `§e[BMH Supply]§r Usage: /scriptevent bmh:supply <id>  id is a custom building (${CUSTOMS.map((c) => c.id.replace("custom:", "")).join(" / ")}) or a village building structure id (e.g. plains_18_lectern)`)); return; }
     const dim = player.dimension;
     const bone = findOriginBone(dim, player.location);
     const center = bone || { x: Math.floor(player.location.x), y: Math.floor(player.location.y), z: Math.floor(player.location.z) };
@@ -581,7 +585,7 @@ export function supplyCommand(player, args) {
         }
         if (placedChest) { const got = collectChests(dim, center); containers = got.containers; }
     }
-    if (!containers.length) { msg("§c[BMH 補給]§r 入れるチェストがありません (骨ブロックの西が空いていれば、そこに積みます)"); return; }
+    if (!containers.length) { msg(tr(player, "§c[BMH 補給]§r 入れるチェストがありません (骨ブロックの西が空いていれば、そこに積みます)", "§c[BMH Supply]§r No chest to put items in (if the west of the bone block is free, chests are stacked there)")); return; }
     let failed = 0, spawned = 0;
     for (const id in mats) {
         let rest = mats[id];
@@ -602,24 +606,24 @@ export function supplyCommand(player, args) {
         }
     }
     const kinds = Object.keys(mats).length;
-    msg(`§a[BMH 補給]§r 「${label}」の必要素材 ${kinds} 種を${placedChest ? `骨ブロックの西に積んだラージチェスト ${placedChest} 段` : "近くのチェスト"}に入れました${spawned ? ` (入りきらない ${spawned} 個はチェストの上に出しました)` : ""}${failed ? ` (${failed} 種はアイテム化できませんでした)` : ""}`);
+    msg(tr(player, `§a[BMH 補給]§r 「${label}」の必要素材 ${kinds} 種を${placedChest ? `骨ブロックの西に積んだラージチェスト ${placedChest} 段` : "近くのチェスト"}に入れました${spawned ? ` (入りきらない ${spawned} 個はチェストの上に出しました)` : ""}${failed ? ` (${failed} 種はアイテム化できませんでした)` : ""}`, `§a[BMH Supply]§r Put the ${kinds} kinds of materials for "${label}" into ${placedChest ? `the large chests stacked ${placedChest} high west of the bone block` : "nearby chests"}${spawned ? ` (${spawned} items that did not fit were dropped on top of the chest)` : ""}${failed ? ` (${failed} kinds could not be made into items)` : ""}`));
 }
 
 export function placeCustomCommand(player, args) {
     const msg = (m) => { try { player.sendMessage(m); } catch (e) { noteError("estates/estates:msg:L601", e); } };
     const short = (args[0] || "").replace("custom:", "");
     const entry = CUSTOMS.find((c) => c.id === "custom:" + short);
-    if (!entry) { msg(`§e[BMH 制作物]§r id は ${CUSTOMS.map((c) => c.id.replace("custom:", "")).join(" / ")} のどれかです`); return; }
+    if (!entry) { msg(tr(player, `§e[BMH 制作物]§r id は ${CUSTOMS.map((c) => c.id.replace("custom:", "")).join(" / ")} のどれかです`, `§e[BMH Build]§r id must be one of ${CUSTOMS.map((c) => c.id.replace("custom:", "")).join(" / ")}`)); return; }
     // BMH がある世界では、会社用建物は準備プールからのみ (コマンド経由でも倉庫・チェスト払いはしない)
-    if (COMPANY_CUSTOMS.has(entry.id) && bmhPools()) { msg("§e[BMH 制作物]§r BMH がある世界では、会社用建物は準備プールからのみ建てられます (骨ブロックを紙でタップするメニューから建ててください)"); return; }
+    if (COMPANY_CUSTOMS.has(entry.id) && bmhPools()) { msg(tr(player, "§e[BMH 制作物]§r BMH がある世界では、会社用建物は準備プールからのみ建てられます (骨ブロックを紙でタップするメニューから建ててください)", "§e[BMH Build]§r In a world with BMH, company buildings can only be built from the reserve pool (use the menu: tap the bone block with paper)")); return; }
     const dim = player.dimension;
     const bone = findOriginBone(dim, player.location);
-    if (!bone) { msg("§e[BMH 制作物]§r 近くに骨ブロック (原点) がありません"); return; }
+    if (!bone) { msg(tr(player, "§e[BMH 制作物]§r 近くに骨ブロック (原点) がありません", "§e[BMH Build]§r No bone block (origin) nearby")); return; }
     const mats = baseMaterialsOf(entry);
     const total = Object.values(mats).reduce((a, b) => a + b, 0);
     const pay = payForBuild(dim, bone, mats);
     if (!pay.ok) {
-        msg(`§e[BMH 制作物]§r 素材が足りません (必要 ${total} 個): ${pay.lack.slice(0, 5).join(", ")}${pay.lack.length > 5 ? " …" : ""}`);
+        msg(tr(player, `§e[BMH 制作物]§r 素材が足りません (必要 ${total} 個): `, `§e[BMH Build]§r Not enough materials (need ${total}): `) + (isJa(player) || !pay.lackMats ? pay.lack : Object.entries(pay.lackMats).map(([id, n]) => `${itemLabel(id, "en")} x${n}`)).slice(0, 5).join(", ") + (pay.lack.length > 5 ? " …" : ""));
         return;
     }
     const vrec = pay.vrec;
@@ -632,7 +636,7 @@ export function placeCustomCommand(player, args) {
         origin = { x: bone.x - ax, y: bone.y, z: bone.z - az };
     }
     startCustomBuild(dim, origin, entry, rot, { village: vrec ? vrec.id : null, undoPlayer: player }, (rec) => {
-        msg(`§e[BMH 制作物]§r 「${entry.name}」を建てました (素材: ${matsText(mats, 4)}、不動産として登録)`);
+        msg(tr(player, `§e[BMH 制作物]§r 「${entry.name}」を建てました (素材: ${matsText(mats, 4)}、不動産として登録)`, `§e[BMH Build]§r Built "${customName(player, entry)}" (materials: ${matsText(mats, 4, "en")}; registered as real estate)`));
     });
 }
 
@@ -760,7 +764,7 @@ export function startCustomBuild(dim, origin, entry, rot, opts, onDone) {
     if (!opts.finish) { // 重なる建設は始めない(払い済みの分は、呼び出し側が失敗として返金する)
         const hit = footprintConflicts(dim.id, origin.x, origin.y, origin.z, rc.w, rc.d, entry.h, rc.depth || 0);
         if (hit) {
-            if (opts.undoPlayer) { try { opts.undoPlayer.sendMessage(`§c[BMH]§r すでにある建物(${hit.name ?? hit.customId})と重なるため、建てませんでした`); } catch (er) { noteError("estates/estates:conflict msg", er); } }
+            if (opts.undoPlayer) { try { opts.undoPlayer.sendMessage(tr(opts.undoPlayer, `§c[BMH]§r すでにある建物(${hit.name ?? hit.customId})と重なるため、建てませんでした`, `§c[BMH]§r It overlaps an existing building (${hit.name ?? hit.customId}), so nothing was built`)); } catch (er) { noteError("estates/estates:conflict msg", er); } }
             if (onDone) { try { onDone(null); } catch (er) { noteError("estates/estates:conflict cb", er); } }
             return;
         }
@@ -791,7 +795,7 @@ export function startCustomBuild(dim, origin, entry, rot, opts, onDone) {
             } else {
             yield* foundationLayGen(dim, origin, w, d, prog);
             sweepEntities(dim, origin, w, entry.h, d);
-            if (viewer) { try { viewer.sendMessage(`§e[BMH]§r 土台 (${w}x${d}) を敷きました`); } catch (e) { noteError("estates/estates:(コールバック: ?):L741", e); } }
+            if (viewer) { try { viewer.sendMessage(tr(viewer, `§e[BMH]§r 土台 (${w}x${d}) を敷きました`, `§e[BMH]§r Laid the foundation (${w}x${d})`)); } catch (e) { noteError("estates/estates:(コールバック: ?):L741", e); } }
             yield* foundationRemoveGen(dim, origin, w, d, prog);
             sweepEntities(dim, origin, w, entry.h, d);
             yield* placeCustomGen(dim, origin, rc, stats, prog);
@@ -804,7 +808,7 @@ export function startCustomBuild(dim, origin, entry, rot, opts, onDone) {
         if (!state.done) {
             if (viewer) {
                 const pct = Math.max(0, Math.min(100, Math.floor(prog.done * 100 / Math.max(1, prog.total))));
-                try { if (prefOn(viewer, "progress")) viewer.onScreenDisplay.setActionBar(`§e「${entry.name}」を建てています… ${gauge(pct)} ${pct}%`); } catch (e) { noteError("estates/estates:(コールバック: runInterval):L754", e); }
+                try { if (prefOn(viewer, "progress")) viewer.onScreenDisplay.setActionBar(tr(viewer, `§e「${entry.name}」を建てています… ${gauge(pct)} ${pct}%`, `§eBuilding "${customName(viewer, entry)}"... ${gauge(pct)} ${pct}%`)); } catch (e) { noteError("estates/estates:(コールバック: runInterval):L754", e); }
             }
             return;
         }

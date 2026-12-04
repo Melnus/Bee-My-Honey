@@ -127,6 +127,12 @@ export function hasDeliveredQuest(player) {
   return getEmployees(player).some((e) => e.identity.tag !== "villager" && (e.records?.length ?? 0) > 0);
 }
 
+// 村の依頼(村の看板・書見台で受ける納品)を1度でも納品したことがあるか。
+const VILLAGE_QUEST_FLAG = "labor_village_quest_done";
+export function hasCompletedVillageQuest(player) {
+  return player.getDynamicProperty(VILLAGE_QUEST_FLAG) === true;
+}
+
 // 発行者ごとの掲示(村・会社からの依頼)。村の入荷は village-demand.js の枠(getVillageBoard)。会社の依頼は次のアプデ。
 export function getIssuerBoard(issuerType) {
   return [];
@@ -381,6 +387,7 @@ export function deliverQuest(player, questId, lecternLocation) {
     const done = completeVillageOrder(claim.issuer.id, questId, player.name, player.id);
     claim.state = "completed";
     saveClaims(player, claims);
+    try { player.setDynamicProperty(VILLAGE_QUEST_FLAG, true); } catch (e) { noteError("economy/quest-board:villageFlag", e); } // 完了した記録は翌日に消えるので、印を残す
     registrySet(questId, player.name, { state: "completed", expiresWeek: claim.expiresWeek });
     if (!done.ok) return { ok: true, village: true, wage: 0, grossWage: claim.reward, short: claim.reward, villageName: claim.title.ja, villageNames: { ja: claim.title.ja, en: claim.title.en } };
     if (done.paid > 0) creditEmeralds(player, done.paid, FLOW.VILLAGE_BUY, { from: done.villageName });

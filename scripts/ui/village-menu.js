@@ -13,7 +13,7 @@ import { stockValue } from "../economy/company-facility.js";
 import { villageWarehouseStock, villageDonations } from "../economy/rvb-link.js";
 import { getVillageSlots, reservedCash } from "../economy/village-demand.js";
 import { jobCounts } from "../economy/village-jobs.js";
-import { rvbProduces } from "../economy/rvb-bridge.js";
+import { rvbProduces, rvbApi, matchVillage } from "../economy/rvb-bridge.js";
 import { listingsOf } from "../economy/exchange.js";
 import { barterExecute, barterStockItems, barterQuote } from "../economy/village-barter.js";
 import { stackKey } from "../economy/variant-items.js";
@@ -207,12 +207,19 @@ function openGate(player, id) {
   const today = currentGlobalDay();
   const listed = listingsOf(id).map((l) => t(lang, STR.vmGateListLine, itemLabel(l.itemId, lang), fmtN(l.qty), Math.round(l.price * 10) / 10, Math.max(0, l.exp - Math.floor(today))));
   const mine = carriesFor(id, player);
+  // 倉庫がまだ無い村では、門番に建築を頼める(倉庫が建っていれば、休止していても出さない)
+  let api = null, canBuild = false;
+  try { api = rvbApi(); canBuild = !!api?.villages?.requestWarehouse && !matchVillage(core, api.villages.list()); } catch (e) { warn(e); }
   const f = new ActionFormData().title(t(lang, STR.vmGateTitle))
-    .body(t(lang, STR.vmGateBody, list(stock, lang), fmtN(stockValue(core.stock ?? {})), list(made, lang), list(listed, lang)) + (whLines.length ? t(lang, STR.vmGateWarehouse, list(whLines, lang), fmtN(stockValue(wh))) : "") + (imp.length ? t(lang, STR.vmGateImported, imp.join("\n")) : ""));
+    .body(t(lang, STR.vmGateBody, list(stock, lang), fmtN(stockValue(core.stock ?? {})), list(made, lang), list(listed, lang)) + (whLines.length ? t(lang, STR.vmGateWarehouse, list(whLines, lang), fmtN(stockValue(wh))) : "") + (imp.length ? t(lang, STR.vmGateImported, imp.join("\n")) : "") + (canBuild ? t(lang, STR.vmGateNoWarehouse) : ""));
   if (mine.length) f.button(t(lang, STR.vmGateDeliverBtn, mine.length));
+  if (canBuild) f.button(t(lang, STR.vmGateBuildBtn));
   f.button(t(lang, STR.coreBtnBack));
+  const iBuild = canBuild ? (mine.length ? 1 : 0) : -1;
+  const iBack = (mine.length ? 1 : 0) + (canBuild ? 1 : 0);
   f.show(player).then((r) => {
-    if (r.canceled || r.selection === (mine.length ? 1 : 0)) return back(player, id);
+    if (r.canceled || r.selection === iBack) return back(player, id);
+    if (r.selection === iBuild) { try { api.villages.requestWarehouse(player, core); } catch (e) { warn(e); } return; }
     openDeliverList(player, id);
   }).catch(warn);
 }

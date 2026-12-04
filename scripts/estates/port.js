@@ -4,6 +4,7 @@ import { ActionFormData } from "@minecraft/server-ui";
 import { CUSTOMS, rotPoint } from "./customs.js";
 import { estCache, estLoad, estLive, showFormRetry } from "./estates.js";
 import { noteError } from "../diag/errors.js";
+import { tr, customName } from "../common/bi.js";
 
 
 // ---------- 港のワープ網 (Village Library v020-v023 の移植) ----------
@@ -31,15 +32,15 @@ export function portTapAt(pos, dimId) {
     return undefined;
 }
 
-function portName(list, p) { return `港${list.indexOf(p) + 1} (${p.ox}, ${p.oz})`; }
+function portName(list, p, player) { return tr(player, `港${list.indexOf(p) + 1} (${p.ox}, ${p.oz})`, `Port ${list.indexOf(p) + 1} (${p.ox}, ${p.oz})`); }
 
 async function showPortMenu(player, fromPort) {
     const msg = (m) => { try { player.sendMessage(m); } catch (e) { noteError("estates/port:msg:L36", e); } };
     const list = portEstates();
     const others = list.filter((p) => p.id !== fromPort.id);
-    if (!others.length) { msg("§b[BMH 港]§r 行き先の港がまだありません (港は2つ以上で繋がります)"); return; }
-    const form = new ActionFormData().title("港").body("行き先を選んでください");
-    for (const p of others) form.button(portName(list, p));
+    if (!others.length) { msg(tr(player, "§b[BMH 港]§r 行き先の港がまだありません (港は2つ以上で繋がります)", "§b[BMH Port]§r There is no destination port yet (ports connect when there are two or more)")); return; }
+    const form = new ActionFormData().title(tr(player, "港", "Port")).body(tr(player, "行き先を選んでください", "Choose a destination"));
+    for (const p of others) form.button(portName(list, p, player));
     const res = await showFormRetry(player, form);
     if (!res || res.canceled || res.selection === undefined) return;
     const target = others[res.selection];
@@ -52,10 +53,10 @@ function warpToPort(player, target) {
     const [blx, blz] = (c && c.port && c.port.landing) || [20, 20];
     const [lx, lz] = c ? rotPoint(blx, blz, c.w, c.d, target.rot || 0) : [blx, blz];
     let dim;
-    try { dim = server.world.getDimension(target.dim); } catch (e) { noteError("estates/port:warpToPort:L55", e); msg("§c[BMH 港]§r 移動先のディメンションが見つかりません"); return; }
+    try { dim = server.world.getDimension(target.dim); } catch (e) { noteError("estates/port:warpToPort:L55", e); msg(tr(player, "§c[BMH 港]§r 移動先のディメンションが見つかりません", "§c[BMH Port]§r The destination dimension was not found")); return; }
     try { player.teleport({ x: target.ox + lx + 0.5, y: target.oy, z: target.oz + lz + 0.5 }, { dimension: dim, rotation: { x: 0, y: 135 + (target.rot || 0) * 90 } }); }
-    catch (e) { noteError("estates/port:warpToPort:L57", e); msg("§c[BMH 港]§r 移動できませんでした"); return; }
-    msg(`§b[BMH 港]§r ${portName(portEstates(), target)}に到着しました`);
+    catch (e) { noteError("estates/port:warpToPort:L57", e); msg(tr(player, "§c[BMH 港]§r 移動できませんでした", "§c[BMH Port]§r Could not travel")); return; }
+    msg(tr(player, `§b[BMH 港]§r ${portName(portEstates(), target, player)}に到着しました`, `§b[BMH Port]§r Arrived at ${portName(portEstates(), target, player)}`));
 }
 
 
@@ -69,6 +70,14 @@ const PRODUCES_CUSTOM = {
     "custom:datacenter": "拡張サービス (取引所・倉庫の拡張)",
     "custom:bell": "なし",
     "custom:birch_lodge": "なし",
+};
+const PRODUCES_CUSTOM_EN = {
+    "custom:woodshop": "Logs, planks, sticks, saplings",
+    "custom:warehouse": "General (resources other than plants and minerals)",
+    "custom:greenhouse": "Crops, seeds, flowers",
+    "custom:datacenter": "Extension services (Exchange and warehouse extensions)",
+    "custom:bell": "None",
+    "custom:birch_lodge": "None",
 };
 
 function counterEstateAt(pos, dimId) {
@@ -84,9 +93,9 @@ function counterEstateAt(pos, dimId) {
 async function showCoreInfo(player, e) {
     const entry = CUSTOMS.find((c) => c.id === e.customId);
     const form = new ActionFormData()
-        .title(entry ? entry.name : e.customId)
-        .body(`生産物: ${PRODUCES_CUSTOM[e.customId] || "なし"}\n価格ベース: ${e.price}`);
-    form.button("閉じる");
+        .title(entry ? customName(player, entry) : e.customId)
+        .body(tr(player, `生産物: ${PRODUCES_CUSTOM[e.customId] || "なし"}\n価格ベース: ${e.price}`, `Products: ${PRODUCES_CUSTOM_EN[e.customId] || "None"}\nPrice base: ${e.price}`));
+    form.button(tr(player, "閉じる", "Close"));
     await showFormRetry(player, form);
 }
 

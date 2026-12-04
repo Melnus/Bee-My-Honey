@@ -1,3 +1,4 @@
+import { tr } from "../common/bi.js";
 // grade.js — 村・不動産まわりを機能ごとに分けたファイル
 import * as server from "@minecraft/server";
 import { getBlockSafe } from "../common/util.js";
@@ -89,7 +90,7 @@ export function gradeRequest(player, message) {
     if (at) o = { x: at[0], y: at[1], z: at[2] };
     else if (player) {
         const bone = findOriginBone(dim, player.location);
-        if (!bone) { msg("§e[BMH 整地]§r 近くに骨ブロック (原点) がありません"); done({ ok: false, reason: "no bone block" }); return; }
+        if (!bone) { msg(tr(player, "§e[BMH 整地]§r 近くに骨ブロック (原点) がありません", "§e[BMH Levelling]§r No bone block (origin) nearby")); done({ ok: false, reason: "no bone block" }); return; }
         o = bone;
     } else { done({ ok: false, reason: "at is required" }); return; }
     // 範囲内の人とモブを外へ押し出す
@@ -121,7 +122,7 @@ export function gradeRequest(player, message) {
     server.system.runJob((function* () { yield* gradeGen(dim, o, tally, null, prog); state.done = true; })());
     const iv = server.system.runInterval(() => {
         if (!state.done) {
-            if (player) { const pct = Math.max(0, Math.min(100, Math.floor(prog.done * 100 / prog.total))); try { if (prefOn(player, "progress")) player.onScreenDisplay.setActionBar(`§e「整地」をしています… ${gauge(pct)} ${pct}%`); } catch (e) { noteError("estates/grade:(コールバック: runInterval):L122", e); } }
+            if (player) { const pct = Math.max(0, Math.min(100, Math.floor(prog.done * 100 / prog.total))); try { if (prefOn(player, "progress")) player.onScreenDisplay.setActionBar(tr(player, `§e「整地」をしています… ${gauge(pct)} ${pct}%`, `§eLevelling the ground... ${gauge(pct)} ${pct}%`)); } catch (e) { noteError("estates/grade:(コールバック: runInterval):L122", e); } }
             return;
         }
         if (player) { try { player.onScreenDisplay.setActionBar(""); } catch (e) { noteError("estates/grade:(コールバック: runInterval):L125", e); } }
@@ -163,6 +164,6 @@ export function gradeRequest(player, message) {
         shared.activeJobs--;
         try { dim.runCommand("tickingarea remove rvb_grade"); } catch (e) { noteError("estates/grade:(コールバック: runInterval):L162", e); }
         done({ ok: true, at: [o.x, o.y, o.z], harvest: tally, failedCells });
-        msg(`§e[BMH 整地]§r 整地が終わりました (回収 ${delivered} 個をチェストへ)`);
+        msg(tr(player, `§e[BMH 整地]§r 整地が終わりました (回収 ${delivered} 個をチェストへ)`, `§e[BMH Levelling]§r Levelling finished (${delivered} items collected into the chest)`));
     }, 10);
 }

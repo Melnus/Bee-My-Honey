@@ -339,3 +339,8 @@ export const REFUSE_TEXT = {
     unusable: "この区画は水辺や大きな段差で使えません。ほかの区画に置いてください",
     toobig: "この建物は区画(40x40)に収まりません"
 };
+export const REFUSE_TEXT_EN = {
+    road: "This is on a road of the plot layout. Place the bone block inside a plot",
+    unusable: "This plot is unusable because of water or a big step. Place it on another plot",
+    toobig: "This building does not fit in a plot (40x40)"
+};

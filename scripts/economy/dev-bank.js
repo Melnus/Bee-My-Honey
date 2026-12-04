@@ -1,4 +1,7 @@
 import { world, system } from "@minecraft/server";
+import { tr, trW } from "../common/bi.js";
+// 出力先がプレイヤーならその言語、コンソールならシステム(ワールド)の言語
+const T = (p, ja, en) => (p ? tr(p, ja, en) : trW(ja, en));
 import { scaleE } from "./price-level.js";
 import { getPolicyParam } from "./policy.js";
 import { COMMODITIES } from "../data/market-data.js";
@@ -158,17 +161,17 @@ export function processFundingRequests(week) {
 
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 
-export function formatDevBankReport() {
+export function formatDevBankReport(p) {
   const st = loadState();
   const lines = [
-    `[開発銀行機構] 審査 ${st.decided}件 / 支給の累計 ${fmt(st.grantedTotal)}E / 売却させた資産の代金の累計 ${fmt(st.liquidatedProceedsTotal)}E`,
-    `基準: 売却可能の最低額 ${getPolicyParam("devbank_min_sellable_base")}E(ベース) / 運用資金 ${getPolicyParam("devbank_operating_weeks")}週ぶん / 支給の上限 ${fmt(getPolicyParam("devbank_grant_cap_base"))}E(ベース)`
+    T(p, `[開発銀行機構] 審査 ${st.decided}件 / 支給の累計 ${fmt(st.grantedTotal)}E / 売却させた資産の代金の累計 ${fmt(st.liquidatedProceedsTotal)}E`, `[Development Bank] reviewed ${st.decided} / total granted ${fmt(st.grantedTotal)}E / total proceeds of forced sales ${fmt(st.liquidatedProceedsTotal)}E`),
+    T(p, `基準: 売却可能の最低額 ${getPolicyParam("devbank_min_sellable_base")}E(ベース) / 運用資金 ${getPolicyParam("devbank_operating_weeks")}週ぶん / 支給の上限 ${fmt(getPolicyParam("devbank_grant_cap_base"))}E(ベース)`, `Criteria: minimum sellable ${getPolicyParam("devbank_min_sellable_base")}E (base) / operating funds ${getPolicyParam("devbank_operating_weeks")} weeks / grant cap ${fmt(getPolicyParam("devbank_grant_cap_base"))}E (base)`)
   ];
   const pending = getPendingFundingRequests();
-  if (pending.length) lines.push(`審査待ち: ${pending.map((r) => r.entityId + " " + fmt(r.amount) + "E").join(", ")}`);
+  if (pending.length) lines.push(`${T(p, "審査待ち", "Pending review")}: ${pending.map((r) => r.entityId + " " + fmt(r.amount) + "E").join(", ")}`);
   for (const d of st.decisions.slice(-5)) {
-    const detail = d.decision === "grant" ? `支給 ${fmt(d.granted)}E` : d.decision === "liquidate" ? `却下→売却 ${fmt(d.proceeds ?? 0)}E` : `支給なし(${d.reason ?? "no_need"})`;
-    lines.push(`w${d.week} 申請#${d.requestId} ${d.entityId}: ${detail}`);
+    const detail = d.decision === "grant" ? T(p, `支給 ${fmt(d.granted)}E`, `granted ${fmt(d.granted)}E`) : d.decision === "liquidate" ? T(p, `却下→売却 ${fmt(d.proceeds ?? 0)}E`, `rejected -> sold ${fmt(d.proceeds ?? 0)}E`) : T(p, `支給なし(${d.reason ?? "no_need"})`, `no grant (${d.reason ?? "no_need"})`);
+    lines.push(`w${d.week} ${T(p, "申請", "request")}#${d.requestId} ${d.entityId}: ${detail}`);
   }
   return lines.join("\n");
 }
@@ -176,8 +179,8 @@ export function formatDevBankReport() {
 export function startDevBankScriptEvent() {
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     if (ev.id !== "bmh:devbank") return;
-    const text = formatDevBankReport();
     const target = ev.sourceEntity;
+    const text = formatDevBankReport(target && typeof target.sendMessage === "function" ? target : null);
     if (target && typeof target.sendMessage === "function") target.sendMessage(text);
     else console.warn("[BeeMyHoney] " + text);
   });

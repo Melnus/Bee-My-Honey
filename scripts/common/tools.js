@@ -15,6 +15,7 @@ import { siteOf } from "../villages/engine.js";
 import { refreshVillages } from "../villages/index.js";
 import { shared } from "./state.js";
 import { noteError } from "../diag/errors.js";
+import { tr, customName, isJa, bldName } from "./bi.js";
 import { onWorldReady } from "./ready.js";
 import { prefOn } from "./prefs.js";
 
@@ -27,7 +28,7 @@ let _driverStarted = false;
 function startRvbRuntime() {
     if (_driverStarted) return;
     _driverStarted = true;
-    setSweepNotify((n) => { if (n > 0) for (const p of server.world.getAllPlayers()) { try { p.sendMessage(`§e[BMH 鉱山]§r 地下の残骸を ${n} 件片付けました`); } catch (e) { noteError("common/tools:(コールバック: setSweepNotify):L28", e); } } });
+    setSweepNotify((n) => { if (n > 0) for (const p of server.world.getAllPlayers()) { try { p.sendMessage(tr(p, `§e[BMH 鉱山]§r 地下の残骸を ${n} 件片付けました`, `§e[BMH Mine]§r Cleared ${n} leftovers underground`)); } catch (e) { noteError("common/tools:(コールバック: setSweepNotify):L28", e); } } });
     // 動的プロパティを読み書きするもの(地下のラン台帳・掃除)は、ワールドの読み込み後に始める
     onWorldReady(() => {
         try { server.world.setDynamicProperty("rvb:undo", undefined); } catch (e) { noteError("common/tools:startRvbRuntime:L27", e); } // 旧アンドゥ保存の掃除
@@ -86,14 +87,14 @@ export async function confirmDemolish(player, e) {
 async function confirmDemolishInner(player, e) {
     const msg = (m) => { try { player.sendMessage(m); } catch (e) { noteError("common/tools:msg:L136", e); } };
     const entry = CUSTOMS.find((c) => c.id === e.customId);
-    const name = entry ? entry.name : e.customId;
+    const name = entry ? customName(player, entry) : e.customId;
     const dim = server.world.getDimension(e.dim);
     const mineShape = { dim: e.dim, ox: e.ox, oy: e.oy, oz: e.oz };
     if (e.customId === "custom:mine" && runsForMine(mineShape).some((r) => occupantsOf(r).length > 0)) {
-        msg("§e[BMH 鉱山]§r 地下に人がいるため壊せません");
+        msg(tr(player, "§e[BMH 鉱山]§r 地下に人がいるため壊せません", "§e[BMH Mine]§r Cannot demolish it while people are underground"));
         return;
     }
-    const ok = await askYesNo(player, "建物を壊す", e.customId === "custom:datacenter" ? `「${name}」は規模が大きいため、建物全体を全面的に消します。よろしいですか？` : `「${name}」を更地に戻します。よろしいですか？`);
+    const ok = await askYesNo(player, tr(player, "建物を壊す", "Demolish building"), e.customId === "custom:datacenter" ? tr(player, `「${name}」は規模が大きいため、建物全体を全面的に消します。よろしいですか？`, `"${name}" is large, so the whole building will be wiped out. Proceed?`) : tr(player, `「${name}」を更地に戻します。よろしいですか？`, `"${name}" will be cleared back to bare land. Proceed?`));
     if (ok !== true) return;
     if (e.customId === "custom:mine") for (const r of runsForMine(mineShape)) { try { annihilateRun(r); } catch (e) { noteError("common/tools:confirmDemolishInner:L147", e); } }
     shared.activeJobs++;
@@ -112,7 +113,7 @@ async function confirmDemolishInner(player, e) {
         } catch (e) { noteError("common/tools:(コールバック: runInterval):L161", e); }
         estDestroy(e); // 登録は消さず【破棄】にする
         whRebuildSet();
-        msg(`§e[BMH]§r 「${name}」を更地に戻しました (登録は【破棄】として残します)`);
+        msg(tr(player, `§e[BMH]§r 「${name}」を更地に戻しました (登録は【破棄】として残します)`, `§e[BMH]§r "${name}" was cleared (its record stays as [Discarded])`));
     }, 10);
 }
 
@@ -121,9 +122,9 @@ async function confirmDemolishInner(player, e) {
 // 建てた建物は不動産レコードにはせず、村の現場スキャンが職業ブロック/ベッドで
 // 検出して登録する (鐘の村でも、村の外でも、同じ仕組み)。
 export async function openVillageBiomes(player, bone) {
-    const form = new ActionFormData().title("村の建物").body("どの村の建物にしますか");
-    for (const [, label] of BIOMES) form.button(label);
-    form.button("戻る");
+    const form = new ActionFormData().title(tr(player, "村の建物", "Village buildings")).body(tr(player, "どの村の建物にしますか", "Which village style?"));
+    for (const [, label] of BIOMES) form.button(bldName(player, label));
+    form.button(tr(player, "戻る", "Back"));
     const res = await showFormRetry(player, form);
     if (!res || res.canceled || res.selection === undefined || res.selection === BIOMES.length) return;
     await openVillageGenres(player, bone, BIOMES[res.selection][0]);
@@ -133,9 +134,9 @@ async function openVillageGenres(player, bone, biome) {
     const list = BUILDINGS[biome] || [];
     const genres = [];
     for (const it of list) if (!genres.includes(it[2])) genres.push(it[2]);
-    const form = new ActionFormData().title(BIOMES.find((b) => b[0] === biome)?.[1] || biome);
-    for (const g of genres) form.button(g);
-    form.button("戻る");
+    const form = new ActionFormData().title(bldName(player, BIOMES.find((b) => b[0] === biome)?.[1] || biome));
+    for (const g of genres) form.button(bldName(player, g));
+    form.button(tr(player, "戻る", "Back"));
     const res = await showFormRetry(player, form);
     if (!res || res.canceled || res.selection === undefined) return;
     if (res.selection === genres.length) { await openVillageBiomes(player, bone); return; }
@@ -144,9 +145,9 @@ async function openVillageGenres(player, bone, biome) {
 
 async function openVillageBuildings(player, bone, biome, genre) {
     const list = (BUILDINGS[biome] || []).filter((it) => it[2] === genre);
-    const form = new ActionFormData().title(genre);
-    for (const it of list) form.button(`No.${it[1]} ${it[2]} (${it[3]} x ${it[5]})`);
-    form.button("戻る");
+    const form = new ActionFormData().title(bldName(player, genre));
+    for (const it of list) form.button(bldName(player, `No.${it[1]} ${it[2]} (${it[3]} x ${it[5]})`));
+    form.button(tr(player, "戻る", "Back"));
     const res = await showFormRetry(player, form);
     if (!res || res.canceled || res.selection === undefined) return;
     if (res.selection === list.length) { await openVillageGenres(player, bone, biome); return; }
@@ -154,31 +155,31 @@ async function openVillageBuildings(player, bone, biome, genre) {
 }
 
 async function openVillageDirection(player, bone, item) {
-    const form = new ActionFormData().title(`${item[2]} No.${item[1]}`).body("建てる向きを選んでください");
-    form.button("戻る");
-    for (const d of ["北", "東", "南", "西"]) form.button(d);
+    const form = new ActionFormData().title(bldName(player, `${item[2]} No.${item[1]}`)).body(tr(player, "建てる向きを選んでください", "Choose the direction to build"));
+    form.button(tr(player, "戻る", "Back"));
+    for (const d of isJa(player) ? ["北", "東", "南", "西"] : ["North", "East", "South", "West"]) form.button(d);
     const res = await showFormRetry(player, form);
     if (!res || res.canceled || res.selection === undefined || res.selection === 0) return;
-    startPreview(player, bone, "struct", { item }, res.selection - 1, `${item[2]} No.${item[1]}`);
+    startPreview(player, bone, "struct", { item }, res.selection - 1, bldName(player, `${item[2]} No.${item[1]}`));
 }
 
 export async function openVillageConfirm(player, bone, item, rot) {
     const dim = player.dimension;
     const mats = COSTS[item[0]] || {};
     const probe = probePay(dim, bone, mats);
-    const mode = await choosePayment(player, bone, `${item[2]} No.${item[1]}`, mats, probe);
+    const mode = await choosePayment(player, bone, bldName(player, `${item[2]} No.${item[1]}`), mats, probe);
     if (mode === "money") {
         const pm = payGeneralBuild(player, mats);
-        if (!pm.ok) { try { player.sendMessage(`§c[BMH]§r お金が足りません (必要 ${pm.need ?? "?"} E)`); } catch (e) { noteError("common/tools:openVillageConfirm:money", e); } return; }
-        try { player.sendMessage(`§e[BMH]§r ${pm.paid} E(割増)で建てます`); } catch (e) { noteError("common/tools:openVillageConfirm:money2", e); }
+        if (!pm.ok) { try { player.sendMessage(tr(player, `§c[BMH]§r お金が足りません (必要 ${pm.need ?? "?"} E)`, `§c[BMH]§r Not enough money (need ${pm.need ?? "?"} E)`)); } catch (e) { noteError("common/tools:openVillageConfirm:money", e); } return; }
+        try { player.sendMessage(tr(player, `§e[BMH]§r ${pm.paid} E(割増)で建てます`, `§e[BMH]§r Building for ${pm.paid} E (markup)`)); } catch (e) { noteError("common/tools:openVillageConfirm:money2", e); }
         buildVillageStruct(player, bone, item, rot);
         return;
     }
     if (mode !== "mats") return;
-    const ok = await askYesNo(player, `${item[2]} No.${item[1]}`, `必要素材:\n${matsList(mats)}\n\n支払い: ${probe.source === "village" ? "村の倉庫" : "近くのチェスト"}\nこの内容で建てますか？`);
+    const ok = await askYesNo(player, bldName(player, `${item[2]} No.${item[1]}`), tr(player, `必要素材:\n${matsList(mats)}\n\n支払い: ${probe.source === "village" ? "村の倉庫" : "近くのチェスト"}\nこの内容で建てますか？`, `Materials needed:\n${matsList(mats, 15, "en")}\n\nPaid from: ${probe.source === "village" ? "the village warehouse" : "nearby chests"}\nBuild with this?`));
     if (ok !== true) return;
     const pay = payForBuild(dim, bone, mats);
-    if (!pay.ok) { try { player.sendMessage(`§c[BMH]§r 素材が足りなくなりました: ${matsList(pay.lackMats || {}, 5)}`); } catch (e) { noteError("common/tools:openVillageConfirm:L222", e); } return; }
+    if (!pay.ok) { try { player.sendMessage(tr(player, `§c[BMH]§r 素材が足りなくなりました: ${matsList(pay.lackMats || {}, 5)}`, `§c[BMH]§r Ran out of materials: ${matsList(pay.lackMats || {}, 5, "en")}`)); } catch (e) { noteError("common/tools:openVillageConfirm:L222", e); } return; }
     buildVillageStruct(player, bone, item, rot);
 }
 
@@ -259,7 +260,7 @@ export async function confirmDemolishStruct(player, s) {
     demolishPrompts.add(player.id);
     try {
         const msg = (m) => { try { player.sendMessage(m); } catch (e) { noteError("common/tools:msg:L297", e); } };
-        const ok = await askYesNo(player, "建物を壊す", `「${s.label}」を更地に戻します。よろしいですか？`);
+        const ok = await askYesNo(player, tr(player, "建物を壊す", "Demolish building"), tr(player, `「${bldName(player, s.label)}」を更地に戻します。よろしいですか？`, `"${bldName(player, s.label)}" will be cleared back to bare land. Proceed?`));
         if (ok !== true) return;
         const dim = server.world.getDimension(s.dim);
         shared.activeJobs++;
@@ -278,7 +279,7 @@ export async function confirmDemolishStruct(player, s) {
             } catch (e) { noteError("common/tools:(コールバック: runInterval):L314", e); }
             structDestroy(s);
             refreshVillageScan(dim, { x: s.ox, y: s.oy, z: s.oz });
-            msg(`§e[BMH]§r 「${s.label}」を更地に戻しました`);
+            msg(tr(player, `§e[BMH]§r 「${bldName(player, s.label)}」を更地に戻しました`, `§e[BMH]§r "${bldName(player, s.label)}" was cleared`));
         }, 10);
     } finally { demolishPrompts.delete(player.id); }
 }
@@ -321,14 +322,14 @@ function buildVillageStruct(player, bone, item, rot) {
         structRegAdd({ id, dim: dim.id, ox: origin.x, oy: origin.y, oz: origin.z, rot, w, h: bh, d, label: `${label} No.${item[1]}` });
         refreshVillageScan(dim, origin);
         shared.activeJobs--;
-        try { player.sendMessage(`§a[BMH]§r ${label} No.${item[1]} を建てました (${w} x ${bh} x ${d})`); } catch (e) { noteError("common/tools:done:L362", e); }
+        try { player.sendMessage(tr(player, `§a[BMH]§r ${label} No.${item[1]} を建てました (${w} x ${bh} x ${d})`, `§a[BMH]§r Built ${bldName(player, label)} No.${item[1]} (${w} x ${bh} x ${d})`)); } catch (e) { noteError("common/tools:done:L362", e); }
     };
     // 手筈: 土台を展開 → 寄せる → 土台撤去 → ロード → 上空の片付け
     server.system.runJob((function* () {
         try {
             yield* foundationLayGen(dim, origin, w, d, prog);
             sweepEntities(dim, origin, w, bh, d);
-            try { player.sendMessage(`§e[BMH]§r 土台 (${w}x${d}) を敷きました`); } catch (e) { noteError("common/tools:(コールバック: ?):L371", e); }
+            try { player.sendMessage(tr(player, `§e[BMH]§r 土台 (${w}x${d}) を敷きました`, `§e[BMH]§r Laid the foundation (${w}x${d})`)); } catch (e) { noteError("common/tools:(コールバック: ?):L371", e); }
             yield* foundationRemoveGen(dim, origin, w, d, prog);
             sweepEntities(dim, origin, w, bh, d);
             try { dim.runCommand(`structure load ${id} ${origin.x} ${origin.y} ${origin.z}` + (rot ? ` ${rot * 90}_degrees` : "")); } catch (e) { noteError("common/tools:(コールバック: ?):L375", e); state.error = e; }
@@ -342,7 +343,7 @@ function buildVillageStruct(player, bone, item, rot) {
     const iv = server.system.runInterval(() => {
         if (!state.done) {
             const pct = Math.max(0, Math.min(100, Math.floor(prog.done * 100 / Math.max(1, prog.total))));
-            try { if (prefOn(player, "progress")) player.onScreenDisplay.setActionBar(`§e「${label} No.${item[1]}」を建てています… ${gauge(pct)} ${pct}%`); } catch (e) { noteError("common/tools:(コールバック: runInterval):L386", e); }
+            try { if (prefOn(player, "progress")) player.onScreenDisplay.setActionBar(tr(player, `§e「${label} No.${item[1]}」を建てています… ${gauge(pct)} ${pct}%`, `§eBuilding "${bldName(player, label)} No.${item[1]}"... ${gauge(pct)} ${pct}%`)); } catch (e) { noteError("common/tools:(コールバック: runInterval):L386", e); }
             return;
         }
         server.system.clearRun(iv);
@@ -366,10 +367,10 @@ try {
         server.system.run(() => {
             try {
                 if (!prefOn(player, "guide")) return; // 案内は既定で出さない(個人設定でオン)
-                player.sendMessage("§e[BMH]§r 骨ブロックは原点マーカーです (16マス以内から操作します)");
-                player.sendMessage("§e[BMH]§r 建てる: 紙を持って骨ブロックをタップ (メニュー) か /scriptevent bmh:place <id>");
-                player.sendMessage("§e[BMH]§r 壊す: メイスで建物をタップ");
-                player.sendMessage("§e[BMH]§r 整地: /scriptevent bmh:grade / 一覧: /scriptevent bmh:help");
+                player.sendMessage(tr(player, "§e[BMH]§r 骨ブロックは原点マーカーです (16マス以内から操作します)", "§e[BMH]§r The bone block is the origin marker (operate it within 16 blocks)"));
+                player.sendMessage(tr(player, "§e[BMH]§r 建てる: 紙を持って骨ブロックをタップ (メニュー) か /scriptevent bmh:place <id>", "§e[BMH]§r Build: tap the bone block while holding paper (menu) or /scriptevent bmh:place <id>"));
+                player.sendMessage(tr(player, "§e[BMH]§r 壊す: メイスで建物をタップ", "§e[BMH]§r Demolish: tap the building with a mace"));
+                player.sendMessage(tr(player, "§e[BMH]§r 整地: /scriptevent bmh:grade / 一覧: /scriptevent bmh:help", "§e[BMH]§r Level ground: /scriptevent bmh:grade / list: /scriptevent bmh:help"));
             } catch (e) { noteError("common/tools:(コールバック: run):L413", e); }
         });
     });
@@ -383,7 +384,7 @@ try {
 try {
     server.world.afterEvents.playerSpawn.subscribe((ev) => {
         if (!ev.initialSpawn) return;
-        try { if (prefOn(ev.player, "guide")) ev.player.sendMessage("§e[BMH]§r 不動産と村: 紙を持って骨ブロックをタップで建築 / /scriptevent bmh:help でコマンド一覧"); } catch (e) { noteError("common/tools:(コールバック: subscribe):L426", e); }
+        try { if (prefOn(ev.player, "guide")) ev.player.sendMessage(tr(ev.player, "§e[BMH]§r 不動産と村: 紙を持って骨ブロックをタップで建築 / /scriptevent bmh:help でコマンド一覧", "§e[BMH]§r Real estate and villages: tap a bone block with paper to build / /scriptevent bmh:help lists commands")); } catch (e) { noteError("common/tools:(コールバック: subscribe):L426", e); }
     });
 } catch (e) { reportError("参加時の挨拶", e); }
 }

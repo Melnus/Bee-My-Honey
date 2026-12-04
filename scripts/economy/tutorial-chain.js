@@ -2,7 +2,7 @@ import * as mc from "@minecraft/server";
 import { getBinding } from "./private-shulker.js";
 import { companyOf } from "./core-registry.js";
 import { hasTradeLicense } from "./trade-license.js";
-import { completeFirstJob, hasWorkHistory, hasDeliveredQuest, FIRST_JOB_TITLE } from "./quest-board.js";
+import { completeFirstJob, hasWorkHistory, hasDeliveredQuest, hasCompletedVillageQuest, FIRST_JOB_TITLE } from "./quest-board.js";
 
 // ==========================================
 // 導入クエスト(クエストチェーン) / Tutorial Quest Chain
@@ -111,6 +111,9 @@ export function giveRewards(player, rewards) {
 // 追加は、この表に1行足すだけ(文言は strings.js の bonus* )。
 // ==========================================
 export const BONUS_QUESTS = [
+  // 村を見つけて契約する(ライセンスは不要)。ここでもらうインクを鐘に使うと、その村の倉庫が建つ
+  { id: "village_contract", license: null, title: { ja: "村を見つけて契約しよう", en: "Find a Village and Sign a Contract" }, bodyKey: "bonusVillageBody", needVillageQuest: true,
+    rewards: [{ id: "minecraft:ink_sac", n: 1 }] },
   { id: "bee_start", license: "beekeeper", title: { ja: "養蜂を始めよう", en: "Start Beekeeping" }, bodyKey: "bonusBeeBody",
     rewards: [{ id: "minecraft:bee_spawn_egg", n: 2 }] },
   { id: "dairy_start", license: "dairy", title: { ja: "酪農を始めよう", en: "Start Dairy Farming" }, bodyKey: "bonusDairyBody",
@@ -119,12 +122,13 @@ export const BONUS_QUESTS = [
 const bonusFlag = (id) => `tut_bonus_${id}`;
 export function availableBonusQuests(player) {
   if (isTutorialActive(player)) return []; // 導入クエストの途中は、そちらを先に
-  return BONUS_QUESTS.filter((q) => hasTradeLicense(player, q.license) && !player.getDynamicProperty(bonusFlag(q.id)));
+  return BONUS_QUESTS.filter((q) => (!q.license || hasTradeLicense(player, q.license)) && !player.getDynamicProperty(bonusFlag(q.id)));
 }
 // 受け取る。戻り値 { ok, quest, given }。reason: notAvailable
 export function claimBonusQuest(player, id) {
   const q = availableBonusQuests(player).find((x) => x.id === id);
   if (!q) return { ok: false, reason: "notAvailable" };
+  if (q.needVillageQuest && !hasCompletedVillageQuest(player)) return { ok: false, reason: "needVillageQuest", quest: q };
   const given = giveRewards(player, q.rewards);
   player.setDynamicProperty(bonusFlag(q.id), true);
   return { ok: true, quest: q, given };

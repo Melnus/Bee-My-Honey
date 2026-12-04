@@ -1142,6 +1142,11 @@ export const STR = {
     en: (cash, reserved, today, orders) => `Village funds: ${cash} E (${reserved} E reserved for open orders)\n\n§lToday's needs (yours)§r\n${today}\n\n§lOpen and delivered orders§r\n${orders}\n\nAccept jobs under "From villages" at Staff Service on the lectern.`
   },
   vmGateTitle: { ja: "蔵の門番", en: "Storehouse Keeper" },
+  vmGateBuildBtn: { ja: "倉庫を建ててもらう", en: "Ask to build a warehouse" },
+  vmGateNoWarehouse: {
+    ja: "\n\n§7この村には、まだ倉庫がありません。門番に頼めば建ててもらえます(素材もお金もいりません。鐘の周りに村人が2人以上必要です。全5段階・1日1段階で、勝手に進みます)",
+    en: "\n\n§7This village has no warehouse yet. Ask the keeper to build one (no materials or money needed; 2 or more villagers near the bell are required. It goes up in 5 stages, one per day, on its own)"
+  },
   vmGateImported: { ja: (list) => `\n\n§l先週、取引所で仕入れた品§r(地域の需要)\n${list}`, en: (list) => `\n\n§lBought on the Exchange last week§r (regional demand)\n${list}` },
   vmGateWarehouse: {
     ja: (lines, value) => `\n\n§l村の倉庫(村の範囲のチェスト)§r(評価額 ${value} E)\n${lines}`,
@@ -1618,6 +1623,11 @@ export const STR = {
   },
   laborStaffBtnBonus: { ja: (title) => `§a★ ${title}`, en: (title) => `§a★ ${title}` },
   bonusClaimBtn: { ja: "始める(受け取る)", en: "Start (receive)" },
+  bonusVillageBody: {
+    ja: "村と契約して、倉庫を建てましょう。\n\n1. まず、村の看板か書見台で、村の依頼(納品)を1つ受けて、納品してください。近くに村人の多い村があれば、すでに見つかっています。村の様子を知るための最初の仕事です。\n2. 納品したら、ここでインクを受け取れます。\n3. 鐘にインクを使うと契約が結ばれ、村の倉庫が建ち始めます(鐘の周り32m以内に村人が2人以上必要、インクは1つ消費します)。\n鐘の近くに平らな場所がなければ、骨ブロックを渡すので、平らに6x6で敷いてください。\n\n1村目用のインクをお渡しします。2村目からは、イカスミなどを用意してください。",
+    en: "Sign a contract with a village and get its warehouse built.\n\n1. First, take one village request (a delivery) at a village sign or lectern and deliver it. If there is a village with many villagers nearby, it has already been found. This is your first job to get to know the village.\n2. After the delivery you can receive the ink here.\n3. Use ink on the bell to sign the contract and the village warehouse starts to be built (2 or more villagers within 32 m of the bell are needed; it uses up one ink).\nIf there is no flat place near the bell, you are given bone blocks to lay flat in a 6x6.\n\nYou get the ink for your first village. For the next villages, prepare ink sacs yourself."
+  },
+  bonusNeedVillageQuest: { ja: "§e先に、村の依頼(納品)を1つ納品してください。村の看板か書見台で受けられます", en: "§eFirst deliver one village request. You can take it at a village sign or lectern" },
   bonusBeeBody: {
     ja: "養蜂家のライセンスをお持ちですね。ハチミツとハニカムの出荷を、自分でも始めてみましょう。\n\n1. ミツバチのスポーンエッグでハチを出します。\n2. 花が近くにある所に、巣箱(または養蜂箱)を置きます。\n3. 蜂の巣が満タンになったら、ビンやハサミでハチミツ・ハニカムを集めます。\n4. 集めた品は、取引所に出品するか、掲示板の養蜂家の依頼で納品できます。\n\n※ハチは大切に。巣を壊すと怒ります。",
     en: "You hold a Beekeeper license. Let's start producing honey and honeycomb yourself.\n\n1. Use the bee spawn eggs to get your bees.\n2. Place a beehive or bee nest near flowers.\n3. When it is full, collect honey and honeycomb with a bottle or shears.\n4. List the goods on the Exchange, or deliver them to Beekeeper requests on the board.\n\nBe kind to the bees: breaking the hive makes them angry."

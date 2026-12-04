@@ -1,3 +1,4 @@
+import { tr } from "../common/bi.js";
 import { scaleEInt } from "./price-level.js";
 import { getLoanRate, getLenderRate, getRepayProbability } from "./rates.js";
 import { creditEmeralds, debitEmeralds, FLOW } from "./ledger.js";
@@ -112,9 +113,9 @@ export function applyLoanBilling() {
     // 融資中(貸し手側)のポジションも同じ週次サイクルで満期を進める
     for (const result of tickLendingWeek(player)) {
       if (result.success) {
-        player.sendMessage(`§a[融資] ${result.name}が完済しました。元本+利子 ${result.totalReturn}E を受け取りました。`);
+        player.sendMessage(tr(player, `§a[融資] ${result.name}が完済しました。元本+利子 ${result.totalReturn}E を受け取りました。`, `§a[Lending] ${result.name} was repaid in full. You received principal + interest ${result.totalReturn}E.`));
       } else {
-        player.sendMessage(`§c[融資] ${result.name}がデフォルトしました。回収できたのは ${result.partial}E のみです。`);
+        player.sendMessage(tr(player, `§c[融資] ${result.name}がデフォルトしました。回収できたのは ${result.partial}E のみです。`, `§c[Lending] ${result.name} defaulted. Only ${result.partial}E was recovered.`));
       }
     }
 
@@ -134,12 +135,12 @@ export function applyLoanBilling() {
         l.overdue = 0;
         saveLoans(player, arr);
         payLender(player, l, pay, l.weeksLeft);
-        player.sendMessage(`§a[ローン] 今週分 ${pay}E を返済しました。残高: ${Math.max(0, l.balance)}E`);
+        player.sendMessage(tr(player, `§a[ローン] 今週分 ${pay}E を返済しました。残高: ${Math.max(0, l.balance)}E`, `§a[Loan] Paid this week's ${pay}E. Balance: ${Math.max(0, l.balance)}E`));
         if (l.balance <= 0 || l.weeksLeft <= 0) finishLoan(player, l, l.balance <= 0);
       } else {
         l.overdue = (l.overdue ?? 0) + 1;
         saveLoans(player, arr);
-        player.sendMessage(`§c[ローン] 残高不足で返済できませんでした。信用情報に延滞が記録されました。`);
+        player.sendMessage(tr(player, `§c[ローン] 残高不足で返済できませんでした。信用情報に延滞が記録されました。`, `§c[Loan] Could not repay: insufficient balance. An overdue mark was recorded on your credit record.`));
         recordOverdue(player);
         if (l.overdue >= 4) defaultLoan(player, l);
       }
@@ -197,11 +198,11 @@ function finishLoan(player, l, paidOff) {
   if (paidOff) {
     if (l.lender) {
       // 個人間のローンは、完済しても信用スコアは上がらない(自分のサブ垢との貸し借りでスコアを水増しできないように)
-      player.sendMessage(`§a[ローン] 完済しました。(個人間のローンは信用スコアに加点されません)`);
+      player.sendMessage(tr(player, `§a[ローン] 完済しました。(個人間のローンは信用スコアに加点されません)`, `§a[Loan] Paid off. (Loans between players do not raise your credit score)`));
     } else {
       player.setDynamicProperty("cr_loan_paid_count", (player.getDynamicProperty("cr_loan_paid_count") ?? 0) + 1);
       adjustCredit(player, "loanPaidOff");
-      player.sendMessage(`§a[ローン] 完済しました！信用情報が改善しました。`);
+      player.sendMessage(tr(player, `§a[ローン] 完済しました！信用情報が改善しました。`, `§a[Loan] Paid off! Your credit record improved.`));
     }
   }
 }
@@ -210,7 +211,7 @@ function defaultLoan(player, l) {
   player.setDynamicProperty("cr_default", true);
   adjustCredit(player, "default");
   finishLoan(player, l, false);
-  player.sendMessage(`§4§l[債務不履行]§r §c長期延滞によりローンが強制的に打ち切られました。`);
+  player.sendMessage(tr(player, `§4§l[債務不履行]§r §c長期延滞によりローンが強制的に打ち切られました。`, `§4§l[Default]§r §c The loan was forcibly terminated because of long-term arrears.`));
 }
 
 // ---------- 融資 (プレイヤー→NPC借り手) ----------

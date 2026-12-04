@@ -1,3 +1,6 @@
+import { tr } from "../common/bi.js";
+import { getLang } from "../i18n/lang.js";
+import { ActionFormData } from "@minecraft/server-ui";
 // villages.js — 村・不動産まわりを機能ごとに分けたファイル
 import { shared } from "../common/state.js";
 import { inRoad } from "../estates/plots.js";
@@ -7,7 +10,7 @@ import { resolveHouseBlocks, rotPos, rotStates, houseDims, WAREHOUSE_MATS, HOUSE
 import { CUSTOMS, rotateCustomEntry } from "../estates/customs.js";
 import { isBabyV } from "./stock.js";
 import { scanSite, siteOf, whGive, whGiveStack, whSlots, whTotalItems } from "./engine.js";
-import { estCache, estLoad, estLive } from "../estates/estates.js";
+import { estCache, estLoad, estLive, showFormRetry } from "../estates/estates.js";
 import { estateVolumeAt } from "../common/tools.js";
 import { refreshVillages } from "./index.js";
 import { reportError } from "../common/base.js";
@@ -646,6 +649,27 @@ function givePadBlocks(player, bell) {
 
 // 建てた倉庫の建物(第一段階)を、村のレコードに登録する。検知だけの村(lightRec)なら格上げし、無ければ新しく作る。
 // 容器のスロットは、日ごとに段階が進むたび(placeHouseStage)に増える。
+// 村の登録時に、看板などに使う言語を選ばせる。看板は村の全員が同じものを見るので、人ごとには変えられない。
+// まず登録した人の言語を入れておき(選ぶ前でも看板は書ける)、画面で日本語か英語かを選んでもらう。
+function askVillageLang(player, rec) {
+    if (!rec) return;
+    if (rec.lang !== "ja" && rec.lang !== "en") { try { rec.lang = player ? getLang(player) : "ja"; whSave(rec); } catch (e) { noteError("villages/villages:askVillageLang:init", e); } }
+    if (!player || rec.langAsked) return;
+    rec.langAsked = true; whSave(rec);
+    (async () => {
+        try {
+            const f = new ActionFormData().title(tr(player, "村の言語", "Village language")).body(tr(player,
+                "この村の看板(掲示板など)に書く言語を選んでください。看板は村の全員が同じものを見るので、人ごとには変えられません。メニューやメッセージは、それぞれの人の言語で出ます。",
+                "Choose the language for this village's signs (the village board and so on). Everyone sees the same sign, so it cannot differ per person. Menus and messages still follow each player's own language."));
+            f.button("日本語"); f.button("English");
+            const r = await showFormRetry(player, f);
+            if (!r || r.canceled || r.selection === undefined) return;
+            rec.lang = r.selection === 0 ? "ja" : "en"; whSave(rec);
+            player.sendMessage(tr(player, `§a[BMH 村]§r 看板の言語を${rec.lang === "ja" ? "日本語" : "英語"}にしました。看板は次の更新で書き換わります`, `§a[BMH Village]§r Sign language set to ${rec.lang === "ja" ? "Japanese" : "English"}. Signs update on the next refresh`));
+        } catch (e) { noteError("villages/villages:askVillageLang", e); }
+    })();
+}
+
 function attachHouse(dim, bell, house, lightRec, player) {
     const msgText = house.pad?.length ? "§e[BMH 村]§r 用意された土台に倉庫の建物を建て始めました(全5段階・1日1段階、保護つき)" : "§e[BMH 村]§r 倉庫の建物を建て始めました(全5段階・1日1段階、保護つき)";
     let rec = lightRec;
@@ -659,6 +683,7 @@ function attachHouse(dim, bell, house, lightRec, player) {
     }
     whSave(rec);
     whRebuildSet();
+    askVillageLang(player, rec);
     try { player?.sendMessage(msgText); } catch (e) { noteError("villages/villages:attachHouse", e); }
     return rec;
 }
@@ -671,21 +696,21 @@ export function buildWarehouseFromBone(player, bone) {
     const dim = player.dimension;
     const say = (m) => { try { player.sendMessage(m); } catch (e) { noteError("villages/villages:buildWarehouseFromBone:msg", e); } };
     const bell = findBellNear(dim, bone, 24);
-    if (!bell) { say("§c[BMH 村]§r 鐘の近く(24m以内)でなければ、村の倉庫は建てられません"); return { ok: false, reason: "no_bell" }; }
+    if (!bell) { say(tr(player, "§c[BMH 村]§r 鐘の近く(24m以内)でなければ、村の倉庫は建てられません", "§c[BMH Village]§r A village warehouse can only be built within 24 m of a bell")); return { ok: false, reason: "no_bell" }; }
     let lightRec = null;
     for (const rec of whCache.values()) {
         if (rec.dim !== dim.id) continue;
         if (!bellsOf(rec).some((b) => Math.hypot(b[0] - bell.x, b[1] - bell.y, b[2] - bell.z) <= MERGE_RANGE)) continue;
         if (rec.detectOnly) { lightRec = rec; continue; }
-        say("§e[BMH 村]§r この村には、すでに倉庫があります"); return { ok: false, reason: "exists" };
+        say(tr(player, "§e[BMH 村]§r この村には、すでに倉庫があります", "§e[BMH Village]§r This village already has a warehouse")); return { ok: false, reason: "exists" };
     }
     const ax = bone.x - 2, az = bone.z - 2, y = bone.y;
     for (let x = ax; x < ax + 6; x++) for (let z = az; z < az + 6; z++) {
-        if (whProtected.has(whKey(dim.id, x, y, z))) { say("§c[BMH 村]§r 保護された建物と重なるため、ここには建てられません"); return { ok: false, reason: "blocked" }; }
+        if (whProtected.has(whKey(dim.id, x, y, z))) { say(tr(player, "§c[BMH 村]§r 保護された建物と重なるため、ここには建てられません", "§c[BMH Village]§r It overlaps a protected building, so you cannot build here")); return { ok: false, reason: "blocked" }; }
         for (let yy = y + 1; yy <= y + 6; yy++) {
             const b = getBlockSafe(dim, { x, y: yy, z });
             const t = b?.typeId;
-            if (!t || !(t === "minecraft:air" || t.includes("water") || isPlant(t))) { say("§c[BMH 村]§r 上の空間(6x6x6)に、ブロックがあります。片付けてください"); return { ok: false, reason: "no_room" }; }
+            if (!t || !(t === "minecraft:air" || t.includes("water") || isPlant(t))) { say(tr(player, "§c[BMH 村]§r 上の空間(6x6x6)に、ブロックがあります。片付けてください", "§c[BMH Village]§r There are blocks in the space above (6x6x6). Please clear them")); return { ok: false, reason: "no_room" }; }
         }
     }
     const pad = [];
@@ -695,7 +720,7 @@ export function buildWarehouseFromBone(player, bone) {
         pad.push([x, y, z]);
     }
     const house = buildHouseOnPad(dim, bell, { ax, az, y });
-    if (!house) { say("§c[BMH 村]§r 倉庫を建てられませんでした"); return { ok: false, reason: "failed" }; }
+    if (!house) { say(tr(player, "§c[BMH 村]§r 倉庫を建てられませんでした", "§c[BMH Village]§r The warehouse could not be built")); return { ok: false, reason: "failed" }; }
     attachHouse(dim, bell, house, lightRec, player);
     return { ok: true, reason: "" };
 }
@@ -703,7 +728,11 @@ export function buildWarehouseFromBone(player, bone) {
 // 鐘1つに対する登録処理。巡回(自動)と、骨ブロックから倉庫を建てる時(buildWarehouseFromBone)から呼ばれる。
 // verbose=true の時は、失敗理由をその場でメッセージで返す。
 // 戻り値: 登録・統合など何か処理したら true。
-function tryRegisterBell(dim, bell, player, verbose) {
+function tryRegisterBell(dim, bell, player, verbose, contract = false) {
+    // 村人の数は先に数える。契約(鐘にインク)では、統合・鐘の追加より前に人数の関門を通す。
+    let nearVillagers = 0;
+    try { nearVillagers = dim.getEntities({ type: "minecraft:villager_v2", location: { x: bell.x, y: bell.y, z: bell.z }, maxDistance: 32 }).length; } catch (e) { noteError("villages/villages:tryRegisterBell:L646", e); }
+    const noVillagerGate = contract && nearVillagers < 2;
     // 検知は鐘が錨 (作者の指定): 倉庫の登録ゲート (村人2人) とは別に、
     // 鐘だけでも「検知のみ」の村として登録し、建物の検出と公開を始める。
     // 村人が揃えば同じレコードが倉庫つきの村へ格上げされる。
@@ -712,14 +741,22 @@ function tryRegisterBell(dim, bell, player, verbose) {
         if (rec.dim !== dim.id) continue;
         if (!bellsOf(rec).some((b) => Math.hypot(b[0] - bell.x, b[1] - bell.y, b[2] - bell.z) <= MERGE_RANGE)) continue;
         if (rec.detectOnly) { lightRec = rec; break; }
+        if (contract && bellsOf(rec).some((b) => b[0] === bell.x && b[1] === bell.y && b[2] === bell.z)) {
+            try { player?.sendMessage(tr(player, "§e[BMH 村]§r この鐘の村は、すでに契約済みです", "§e[BMH Village]§r The village of this bell is already under contract")); } catch (e) { noteError("villages/villages:tryRegisterBell:already", e); }
+            return false;
+        }
+        if (noVillagerGate) {
+            try { player?.sendMessage(tr(player, `§c[BMH 村]§r 村人が${nearVillagers}人しかいないため、契約できません(鐘の周り32m以内に2人以上必要です)`, `§c[BMH Village]§r Only ${nearVillagers} villager(s) nearby, so the contract cannot be signed (2 or more within 32 m of the bell are needed)`)); } catch (e) { noteError("villages/villages:tryRegisterBell:gate-merge", e); }
+            return false;
+        }
         if (!bellsOf(rec).some((b) => b[0] === bell.x && b[1] === bell.y && b[2] === bell.z)) {
             rec.bells = [...bellsOf(rec), [bell.x, bell.y, bell.z]];
             whSave(rec);
-            try { player.sendMessage(`§a[BMH]§r この鐘は近くの村と同じ村として扱います（鐘 ${rec.bells.length}つ・倉庫は1つ）`); } catch (e) { noteError("villages/villages:tryRegisterBell:L631", e); }
+            try { player.sendMessage(tr(player, `§a[BMH]§r この鐘は近くの村と同じ村として扱います（鐘 ${rec.bells.length}つ・倉庫は1つ）`, `§a[BMH]§r This bell is treated as part of the nearby village (${rec.bells.length} bells, one warehouse)`)); } catch (e) { noteError("villages/villages:tryRegisterBell:L631", e); }
         }
         return true;
     }
-    if (lightRec && !bellsOf(lightRec).some((b) => b[0] === bell.x && b[1] === bell.y && b[2] === bell.z)) {
+    if (lightRec && !noVillagerGate && !bellsOf(lightRec).some((b) => b[0] === bell.x && b[1] === bell.y && b[2] === bell.z)) {
         lightRec.bells = [...bellsOf(lightRec), [bell.x, bell.y, bell.z]];
         whSave(lightRec);
     }
@@ -729,9 +766,8 @@ function tryRegisterBell(dim, bell, player, verbose) {
     // bell は findBellNear が返す {x,y,z} の素のオブジェクトで
     // location プロパティを持たない。0.1.4 で bell.location を渡していたため
     // 例外で常に0人になり、新規登録が全部止まっていた。
-    let nearVillagers = 0;
-    try { nearVillagers = dim.getEntities({ type: "minecraft:villager_v2", location: { x: bell.x, y: bell.y, z: bell.z }, maxDistance: 32 }).length; } catch (e) { noteError("villages/villages:tryRegisterBell:L646", e); }
-    if (nearVillagers < 2) {
+    // 契約(鐘にインクを使う)でないときは、検知だけの村として登録する。倉庫は建てない。
+    if (!contract) {
         if (!lightRec) {
             const rec = { id: `wh${whSeq++}`, dim: dim.id, bell: [bell.x, bell.y, bell.z], bells: [[bell.x, bell.y, bell.z]], blocks: [], slots: 0, placed: false, detectOnly: true, lastFeedDay: -1 };
             whCache.set(rec.id, rec);
@@ -739,25 +775,49 @@ function tryRegisterBell(dim, bell, player, verbose) {
             whRebuildSet();
             try { scanSite(dim, rec); } catch (e) { reportError("鐘の検知スキャン", e); }
             refreshVillages();
-            if (verbose) try { player.sendMessage("§a[BMH 村]§r 鐘を検知しました。この場所を村として建物の検知を始めます（倉庫は村人が2人以上集まると建ちます）"); } catch (e) { noteError("villages/villages:tryRegisterBell:L655", e); }
-            return true;
+            try { player?.sendMessage(tr(player, "§a[BMH 村]§r 鐘を検知しました。この場所を村として建物の検知を始めます。鐘にインクを使って契約すると、村の倉庫が建ちます", "§a[BMH Village]§r Bell detected. Building detection has started here. Use ink on the bell to sign the contract and the village warehouse will be built")); } catch (e) { noteError("villages/villages:tryRegisterBell:detect", e); }
         }
-        if (verbose) try { player.sendMessage(`§c[BMH 村]§r 村人が${nearVillagers}人しかいないため倉庫はまだ建てられません（建物の検知は継続中）`); } catch (e) { noteError("villages/villages:tryRegisterBell:L658", e); }
         return true;
     }
-    // 倉庫は鐘の近くの自作に統一する(民家のチェストは容量不足)。
-    // 倉庫は建物(土台 or 道辿り探索+整地+5段階)のみ。
-    // チェスト直置きは禁止になった。建てる場所が無い村では
-    // 登録せず、骨ブロック36個を渡してプレイヤーに土台を敷いてもらう。
+    // 契約: 鐘の周りに村人が複数(2人以上)いること。鐘だけ置いた場所(村作りの途中や実験)で倉庫を建てないため。
+    if (noVillagerGate) {
+        try { player?.sendMessage(tr(player, `§c[BMH 村]§r 村人が${nearVillagers}人しかいないため、契約できません(鐘の周り32m以内に2人以上必要です)`, `§c[BMH Village]§r Only ${nearVillagers} villager(s) nearby, so the contract cannot be signed (2 or more within 32 m of the bell are needed)`)); } catch (e) { noteError("villages/villages:tryRegisterBell:L658", e); }
+        return false;
+    }
+    // 倉庫は建物(土台 or 道辿り探索+整地+5段階)のみ。チェスト直置きは禁止。
+    // 建てる場所が無い村では、骨ブロック36個を渡して土台を敷いてもらう(インクは減らさない)。
     const house = buildHouse(dim, bell);
-    if (house) { attachHouse(dim, bell, house, lightRec, player); return true; }
-    if (lightRec) return true; // 検知のみの村は、建て場所が無くても検知を続ける
+    if (house) { attachHouse(dim, bell, house, lightRec, player); return "built"; }
     if (givePadBlocks(player, bell)) {
-        try { player.sendMessage("§e[BMH 村]§r 倉庫を建てる場所がありません。骨ブロックを36個渡しました。鐘の近くに平らに6x6で敷くと、そこに倉庫を建てます"); } catch (e) { noteError("villages/villages:tryRegisterBell:L690", e); }
-    } else if (verbose) {
-        try { player.sendMessage("§e[BMH 村]§r この村には骨ブロックを渡し済みです。鐘の近くに平らに6x6で敷くと倉庫を建てます"); } catch (e) { noteError("villages/villages:tryRegisterBell:L692", e); }
+        try { player?.sendMessage(tr(player, "§e[BMH 村]§r 倉庫を建てる場所がありません。骨ブロックを36個渡しました。鐘の近くに平らに6x6で敷いて、もう一度、蔵の門番に頼むか鐘にインクを使ってください(インクは減っていません)", "§e[BMH Village]§r There is no place to build a warehouse. You were given 36 bone blocks. Lay them flat in a 6x6 near the bell, then ask the Storehouse Keeper again or use ink on the bell (the ink was not used up)")); } catch (e) { noteError("villages/villages:tryRegisterBell:pad", e); }
+    } else {
+        try { player?.sendMessage(tr(player, "§e[BMH 村]§r この村には骨ブロックを渡し済みです。鐘の近くに平らに6x6で敷いて、もう一度、蔵の門番に頼むか鐘にインクを使ってください(インクは減っていません)", "§e[BMH Village]§r Bone blocks were already given for this village. Lay them flat in a 6x6 near the bell, then ask the Storehouse Keeper again or use ink on the bell (the ink was not used up)")); } catch (e) { noteError("villages/villages:tryRegisterBell:L692", e); }
     }
     return false;
+}
+
+// 鐘にインクを使った時の契約。成功したらインクを1つ減らす。
+function contractBell(player, bell) {
+    whLoad();
+    const r = tryRegisterBell(player.dimension, bell, player, true, true);
+    if (r !== "built") return;
+    try {
+        const inv = player.getComponent("minecraft:inventory")?.container;
+        const slot = player.selectedSlotIndex;
+        const it = inv?.getItem(slot);
+        if (it && it.typeId === INK_ID) { if (it.amount > 1) { it.amount -= 1; inv.setItem(slot, it); } else inv.setItem(slot, undefined); }
+    } catch (e) { noteError("villages/villages:contractBell:consume", e); }
+}
+const INK_ID = "minecraft:ink_sac";
+
+// 蔵の門番の画面から「倉庫を建ててもらう」。素材もお金もいらない。インクの契約と同じ、村人2人以上・建て場所の条件で建築を始める。
+// core は鐘のコア({ dimId, x, y, z })。戻り値: "built"(建て始めた) | "merged"(近くの村の倉庫に統合した) | "refused"(条件を満たさない。理由は本人へメッセージ済み)
+export function requestWarehouse(player, core) {
+    whLoad();
+    let dim;
+    try { dim = server.world.getDimension(core.dimId); } catch (e) { noteError("villages/villages:requestWarehouse:dim", e); return "refused"; }
+    const r = tryRegisterBell(dim, { x: core.x, y: core.y, z: core.z }, player, true, true);
+    return r === "built" ? "built" : r ? "merged" : "refused";
 }
 
 const ABANDON_DAYS = 7;
@@ -768,6 +828,16 @@ const whLastTouch = new Map();
 export function init_villages() {
 
 try {
+    server.world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
+        if (!ev.isFirstEvent || !ev.block || ev.block.typeId !== "minecraft:bell") return;
+        if (!ev.itemStack || ev.itemStack.typeId !== INK_ID) return;
+        ev.cancel = true;
+        const player = ev.player, bell = { x: ev.block.x, y: ev.block.y, z: ev.block.z };
+        server.system.run(() => { try { contractBell(player, bell); } catch (e) { reportError("村の契約", e, player); } });
+    });
+} catch (e) { noteError("villages/villages:contractHook", e); }
+
+try {
     server.world.beforeEvents.playerBreakBlock.subscribe((ev) => {
         const b = ev.block;
         const inBase = inBaseBox(b.dimension.id, b.x, b.y, b.z);
@@ -775,7 +845,7 @@ try {
         ev.cancel = true;
         if (inBase) {
             const p0 = ev.player;
-            server.system.run(() => { try { p0.sendMessage("§e[BMH 村]§r 建築中の土地です。完成するまで、ブロックは壊せません"); } catch (e) { noteError("villages/villages:baseBreak", e); } });
+            server.system.run(() => { try { p0.sendMessage(tr(p0, "§e[BMH 村]§r 建築中の土地です。完成するまで、ブロックは壊せません", "§e[BMH Village]§r This land is under construction. Blocks cannot be broken until it is finished")); } catch (e) { noteError("villages/villages:baseBreak", e); } });
             return;
         }
         // 保護の文言は対象で分ける: 制作物 (建物) の中はエリア保護の文言、
@@ -785,8 +855,8 @@ try {
         if (ev.itemStack?.typeId === "minecraft:mace" && est) return;
         const p = ev.player;
         server.system.run(() => { try { p.sendMessage(est
-            ? "§e[BMH 村]§r このエリアのブロックおよびチェストは保護されています"
-            : "§e[BMH 村]§r そのチェストは村の倉庫として保護されています"); } catch (e) { noteError("villages/villages:(コールバック: run):L717", e); } });
+            ? tr(p, "§e[BMH 村]§r このエリアのブロックおよびチェストは保護されています", "§e[BMH Village]§r Blocks and chests in this area are protected")
+            : tr(p, "§e[BMH 村]§r そのチェストは村の倉庫として保護されています", "§e[BMH Village]§r That chest is protected as the village warehouse")); } catch (e) { noteError("villages/villages:(コールバック: run):L717", e); } });
     });
 } catch (e) { noteError("villages/villages:init_villages:L719", e); }
 
@@ -797,8 +867,8 @@ try {
         const b = ev.block;
         let why = null;
         try {
-            if (inBaseBox(b.dimension.id, b.x, b.y, b.z)) why = "建築中の土地です。完成するまで、ブロックは置けません";
-            else if (inRoad(b.dimension.id, b.x, b.y, b.z)) why = "区画整備の道の上には、何も置けません";
+            if (inBaseBox(b.dimension.id, b.x, b.y, b.z)) why = tr(ev.player, "建築中の土地です。完成するまで、ブロックは置けません", "This land is under construction. Blocks cannot be placed until it is finished");
+            else if (inRoad(b.dimension.id, b.x, b.y, b.z)) why = tr(ev.player, "区画整備の道の上には、何も置けません", "Nothing can be placed on the roads of a plot layout");
         } catch (e) { noteError("villages/villages:placeCheck", e); }
         if (!why) return;
         const p = ev.player; const id = b.typeId;
@@ -857,13 +927,13 @@ server.system.runInterval(() => {
                 rec.dormant = true;
                 rec.dormantDay = worldDay();
                 whSave(rec);
-                for (const p of playersNear) { try { p.sendMessage("§e[BMH 村]§r 村人がいなくなったため、倉庫を休止しました(倉庫と保護はそのまま残ります)"); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L807", e); } }
+                for (const p of playersNear) { try { p.sendMessage(tr(p, "§e[BMH 村]§r 村人がいなくなったため、倉庫を休止しました(倉庫と保護はそのまま残ります)", "§e[BMH Village]§r No villagers are left, so the warehouse is dormant (the warehouse and its protection remain)")); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L807", e); } }
             }
             if (rec.dormantDay === undefined) rec.dormantDay = worldDay();
             if (worldDay() - rec.dormantDay >= ABANDON_DAYS) {
                 whDelete(rec);
                 whRebuildSet();
-                for (const p of playersNear) { try { p.sendMessage("§e[BMH 村]§r 長く村人が戻らないため、廃村として倉庫の保護を解除しました"); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L813", e); } }
+                for (const p of playersNear) { try { p.sendMessage(tr(p, "§e[BMH 村]§r 長く村人が戻らないため、廃村として倉庫の保護を解除しました", "§e[BMH Village]§r Villagers have been gone for a long time, so the village is abandoned and the warehouse protection was removed")); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L813", e); } }
             }
             continue;
         }
@@ -873,7 +943,7 @@ server.system.runInterval(() => {
             rec.dormantDay = undefined;
             whSave(rec);
             whRebuildSet();
-            for (const p of playersNear) { try { p.sendMessage("§e[BMH 村]§r 村人が戻ったので、倉庫を再開しました"); } catch (e) { noteError("villages/villages:resume", e); } }
+            for (const p of playersNear) { try { p.sendMessage(tr(p, "§e[BMH 村]§r 村人が戻ったので、倉庫を再開しました", "§e[BMH Village]§r Villagers are back, so the warehouse resumed")); } catch (e) { noteError("villages/villages:resume", e); } }
         }
         // 不在の判定は「日付」ではなく見回りの間隔(tick)で見る。
         // の日付判定は、住み続けている村でも日が変わるたびに誤発していた。
@@ -886,7 +956,7 @@ server.system.runInterval(() => {
             if (prevT !== undefined && nowT - prevT >= 16000) {
                 const gap = Math.min(7, Math.max(1, Math.round((nowT - prevT) / 24000)));
                 catchUpProduction(dim, rec, villagers, gap);
-                for (const p of playersNear) { try { p.sendMessage(`§e[BMH 村]§r 不在だった ${gap}日分 の生産を概算で振り込みました`); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L831", e); } }
+                for (const p of playersNear) { try { p.sendMessage(tr(p, `§e[BMH 村]§r 不在だった ${gap}日分 の生産を概算で振り込みました`, `§e[BMH Village]§r Credited a rough estimate of production for the ${gap} day(s) you were away`)); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L831", e); } }
             }
         }
         // 発見チェストで登録された村は、自作へ格上げする
@@ -906,7 +976,7 @@ server.system.runInterval(() => {
                 rec.placed = true;
                 whSave(rec);
                 whRebuildSet();
-                for (const p of playersNear) { try { p.sendMessage("§e[BMH 村]§r 倉庫の建物を建て始めました(全5段階・1日1段階)"); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L851", e); } }
+                for (const p of playersNear) { try { p.sendMessage(tr(p, "§e[BMH 村]§r 倉庫の建物を建て始めました(全5段階・1日1段階)", "§e[BMH Village]§r Started building the warehouse (5 stages, one per day)")); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L851", e); } }
             }
             // 格上げ先は建物のみ(チェスト直置きは禁止)。
             // 建てられない村は発見チェストのまま残る。
@@ -940,7 +1010,7 @@ server.system.runInterval(() => {
                     } catch (e) { noteError("villages/villages:(コールバック: runInterval):L882", e); }
                     if (!has) { try { b.setType("minecraft:air"); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L883", e); } }
                 }
-                for (const p of playersNear) { try { p.sendMessage("§e[BMH 村]§r 倉庫をチェスト積みから建物に建て替えました"); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L885", e); } }
+                for (const p of playersNear) { try { p.sendMessage(tr(p, "§e[BMH 村]§r 倉庫をチェスト積みから建物に建て替えました", "§e[BMH Village]§r Rebuilt the warehouse from stacked chests into a building")); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L885", e); } }
             }
         }
         // 建物の段階を1日1つ進める

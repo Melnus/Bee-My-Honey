@@ -1,3 +1,4 @@
+import { isJa } from "../common/bi.js";
 import { world } from "@minecraft/server";
 import { getItemBasePriceExact } from "./village-pricing.js";
 import { getPriceLevel } from "./price-level.js";
@@ -243,8 +244,9 @@ export function settlePool() {
 }
 
 // 管理用の一行レポート(bmh:account の出力に足す)
-export function formatPoolReport() {
+export function formatPoolReport(player) {
+  const ja = player ? isJa(player) : true;
   const entries = Object.entries(getPool()).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  if (entries.length === 0) return "プール: (空)";
-  return "プール: " + entries.map(([id, n]) => `${id.replace("minecraft:", "")} ${n}`).join(", ");
+  if (entries.length === 0) return ja ? "プール: (空)" : "Pool: (empty)";
+  return (ja ? "プール: " : "Pool: ") + entries.map(([id, n]) => `${id.replace("minecraft:", "")} ${n}`).join(", ");
 }

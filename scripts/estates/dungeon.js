@@ -2,6 +2,7 @@ import { world, system, BlockPermutation, BlockVolume } from "@minecraft/server"
 import { UG, FLOORS, floorOfY, poolX, genUGFloorChunk, hash3 } from "./ug_gen.js";
 import { ELEVATOR, ELEVATOR_H } from "./elevator_data.js";
 import { noteError } from "../diag/errors.js";
+import { tr } from "../common/bi.js";
 
 // 地下ダンジョンのドライバ。CYBELE v0.0.20 (Melnus) からの移植:
 // ug_gen.js / elevator_data.js は原文のまま。このファイルは生成器の外側
@@ -658,7 +659,7 @@ function containmentTick(getMines) {
             try {
                 p.teleport({ x: inside.px + 0.5, y: ARR_Y + 1, z: inside.pz + 0.5 }, { dimension: world.getDimension(dimIdOf(inside)) });
                 homeRun.set(p.id, inside);
-                try { p.onScreenDisplay.setActionBar("§b[Village Library]§r 箱の外に出たのでスタート地点に戻しました"); } catch (e) { noteError("estates/dungeon:containmentTick:L660", e); }
+                try { p.onScreenDisplay.setActionBar(tr(p, "§b[Village Library]§r 箱の外に出たのでスタート地点に戻しました", "§b[Village Library]§r You left the box, so you were returned to the start")); } catch (e) { noteError("estates/dungeon:containmentTick:L660", e); }
             } catch (e) { noteError("estates/dungeon:containmentTick:L662", e); report("封じ込め", e); }
             continue;
         }
@@ -672,7 +673,7 @@ function containmentTick(getMines) {
             try {
                 p.teleport({ x: target.px + 0.5, y: ARR_Y + 1, z: target.pz + 0.5 }, { dimension: world.getDimension(dimIdOf(target)) });
                 homeRun.set(p.id, target);
-                try { p.onScreenDisplay.setActionBar("§b[Village Library]§r 箱の外に出たのでスタート地点に戻しました"); } catch (e) { noteError("estates/dungeon:containmentTick:L674", e); }
+                try { p.onScreenDisplay.setActionBar(tr(p, "§b[Village Library]§r 箱の外に出たのでスタート地点に戻しました", "§b[Village Library]§r You left the box, so you were returned to the start")); } catch (e) { noteError("estates/dungeon:containmentTick:L674", e); }
             } catch (e) { noteError("estates/dungeon:containmentTick:L676", e); report("封じ込め", e); }
             continue;
         }

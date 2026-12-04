@@ -128,7 +128,13 @@ const TC = await imp("economy/tutorial-chain.js");
   const m = new Map();
   const pl = { name: "carol", id: "id_carol", dimension: dim, location: { x: 0, y: 0, z: 0 }, sendMessage() {}, getDynamicProperty: (k) => m.get(k), setDynamicProperty: (k, v) => m.set(k, v), getComponent: () => ({ container: { addItem: (st) => { got.push(st); } } }) };
   m.set("labor_tutorial_done", TC.TUTORIAL_STEPS.length); // 導入クエストは終えた
-  eq(TC.availableBonusQuests(pl).length, 0, "ライセンスが無ければ続きのクエストは出ない");
+  eq(TC.availableBonusQuests(pl).filter((q) => q.license).length, 0, "ライセンスが無ければ、ライセンスの続きのクエストは出ない");
+  eq(TC.availableBonusQuests(pl).map((q) => q.id).join(","), "village_contract", "ライセンス不要の「村を見つけて契約しよう」は出る");
+  eq(TC.claimBonusQuest(pl, "village_contract").reason, "needVillageQuest", "村の依頼を納品するまで、インクは受け取れない");
+  m.set("labor_village_quest_done", true);
+  const ink = TC.claimBonusQuest(pl, "village_contract");
+  eq(ink.ok && got.filter((g) => g.typeId === "minecraft:ink_sac").reduce((a, g) => a + g.amount, 0), 1, "1村目用のインクを1つ受け取る");
+  eq(TC.claimBonusQuest(pl, "village_contract").ok, false, "インクは2回もらえない");
   const lic = {}; m.set("trade_licenses", JSON.stringify({ beekeeper: { day: 1 } }));
   const av = TC.availableBonusQuests(pl);
   if (av.length === 0) { /* 保存キーが違う場合は、ライセンスの付け方を共通の関数で */ }

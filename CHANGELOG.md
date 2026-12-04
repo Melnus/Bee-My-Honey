@@ -3,11 +3,20 @@
 All notable changes to Bee My Honey are listed here, newest first.
 
 - **Stable release:** 0.4.5
-- **Latest release:** 0.7.13
+- **Latest release:** 0.7.15
 
 Versions 0.1.1 to 0.3.3 were summarized from the project's development notes. 0.3.2 was an internal snapshot and was never released.
 
 ---
+
+## 0.7.15
+
+### Changed
+- **Village contract (ink on the bell).** The village warehouse is no longer built automatically when 2 villagers gather, and the "Village warehouse" button was removed from the bone-block build menu. A bell is still detected as a detection-only village; using an **ink sac on the bell** signs the contract and builds the warehouse (2+ villagers within 32 m and a flat place or a laid bone-block pad are needed; the ink is used only when the build starts). The registrant is asked which language the village signs use. New follow-up quest "Find a Village and Sign a Contract" (no license needed) gives 1 ink for the first village, after the player has delivered one village request (sign or lectern) — villages with many villagers are already found, so the first job is to take part in the village.
+- **Village language.** When a village is registered, the player is asked to pick Japanese or English for the village signs (`rec.lang`; the registrant's own language is used until they choose). Signs are shared by everyone, so they cannot differ per person. Villages without a choice use the system language.
+
+### Not yet done
+Carried over from 0.7.13 (see `dev/plot-grid-sketch.md`): towns as managed units (name, owner: village / company / person, zone use per plot), dynamic management of plots (expansion records, trading, link to rights), roads that detour around buildings, power and the town concept. A way to change a village's language later.
 
 ## 0.7.13 (building rights)
 
@@ -28,6 +37,7 @@ Design: `dev/building-rights-sketch.md`. What a company holds is now the *right*
 - **Removed:** the legacy RVB migration (`common/legacy.js`, the transitional export pack and its check). 0.7.x was never distributed and only the author used it. The village registration no longer waits 30 seconds at world start.
 - **Removed:** the build undo that was added during 0.7.13 development (the structure-save approach). The consultant contract no longer tries to give a bed (the spawn egg is still given).
 - **Follow-up quests for trade licenses.** After the introductory quests (or when they are skipped), the Staff Service menu shows "★ Start Beekeeping" for Beekeeper license holders (2 bee spawn eggs) and "★ Start Dairy Farming" for Dairy & Livestock holders (2 each of cow, pig and chicken spawn eggs). Once per player. Add more in `BONUS_QUESTS` (`economy/tutorial-chain.js`).
+- **Bilingual (ja/en).** The 0.7.13 screens and messages now follow the language setting: the build menu (names of buildings, direction, payment and shortage screens), plot layout and levelling (forms, fee, results), the build-site and road protection messages, base and refusal messages (`common/bi.js`: `tr(player, ja, en)`). The material lists use English item names for English players. The remaining Japanese-only player-facing texts were also made bilingual: village building picker (catalog labels), mine/cave descent and return vote, port, elevator, warehouse and village commands (and the village board signs), village detection messages, loans, card repayment, insurance, license level-ups and the `/scriptevent` help and tools. Texts that are not addressed to one player (signs, console output, world messages) follow the system language (the host's language, `worldLang()` in `common/bi.js`) instead of showing both languages side by side. Developer logs and error contexts stay Japanese.
 - If the completion build fails to place some cells, it is retried (up to 5 times) from the base stage instead of being left half-finished.
 - A building that is demolished or destroyed sends its facility back to "building": the right stays, production stops (no back pay for the idle days) and it can be rebuilt. The right cannot be given up after the base is laid.
 - The Facilities menu texts now say "right", "base laid (N days to completion)" and so on.

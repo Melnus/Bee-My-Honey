@@ -1,3 +1,4 @@
+import { tr } from "../common/bi.js";
 import * as mc from "@minecraft/server";
 import { EXCHANGE_TREE } from "../data/exchange-items-data.js";
 import * as RECIPES from "../data/pricing-recipes-data.js";
@@ -83,10 +84,11 @@ const safeBlock = (id) => { try { return mc.BlockTypes?.get?.(id); } catch { ret
 function report(player) {
   const r = auditItemIds(gameValidator());
   const say = (m) => { try { player?.sendMessage(m); } catch (e) { noteError("economy/id-audit:say", e); } };
-  say(`§e[BMH ID検品]§r ${r.checked}件を確認 / 存在しないID ${r.bad.length}件 / 名前空間なし ${r.noNs.length}件`);
-  for (const b of r.bad.slice(0, 15)) say(`  §c不明§r ${b.id}  <- ${b.from}`);
-  for (const b of r.noNs.slice(0, 10)) say(`  §6名前空間なし§r ${b.id}  <- ${b.from}`);
-  if (r.bad.length > 15 || r.noNs.length > 10) say("  (全件はコンソールの警告に出しました)");
+  const T = (ja, en) => tr(player, ja, en);
+  say(T(`§e[BMH ID検品]§r ${r.checked}件を確認 / 存在しないID ${r.bad.length}件 / 名前空間なし ${r.noNs.length}件`, `§e[BMH ID audit]§r Checked ${r.checked} / unknown IDs ${r.bad.length} / missing namespace ${r.noNs.length}`));
+  for (const b of r.bad.slice(0, 15)) say(`  §c${T("不明", "Unknown")}§r ${b.id}  <- ${b.from}`);
+  for (const b of r.noNs.slice(0, 10)) say(`  §6${T("名前空間なし", "No namespace")}§r ${b.id}  <- ${b.from}`);
+  if (r.bad.length > 15 || r.noNs.length > 10) say(T("  (全件はコンソールの警告に出しました)", "  (The full list is in the console warnings)"));
   if (r.bad.length || r.noNs.length) console.warn("[BeeMyHoney] item-id audit: " + JSON.stringify(r));
   return r;
 }

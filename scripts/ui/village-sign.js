@@ -1,3 +1,4 @@
+import { tr } from "../common/bi.js";
 import { world, system } from "@minecraft/server";
 import { rvbApi } from "../economy/rvb-bridge.js";
 import { matchVillage } from "../economy/rvb-bridge.js";
@@ -25,10 +26,10 @@ export function startVillageSign() {
         if (rec.dim !== p.dimension.id || !rec.house) continue;
         if (Math.hypot(rec.house.ox - p.location.x, rec.house.oz - p.location.z) > 96) continue;
         n++;
-        p.sendMessage(`§e[BMH 看板]§r 村 ${rec.name ?? ""} (${rec.house.ox},${rec.house.oy},${rec.house.oz})`);
-        for (const line of signReport(p.dimension, rec)) p.sendMessage("  " + line);
+        p.sendMessage(tr(p, `§e[BMH 看板]§r 村 ${rec.name ?? ""} (${rec.house.ox},${rec.house.oy},${rec.house.oz})`, `§e[BMH Signs]§r Village ${rec.name ?? ""} (${rec.house.ox},${rec.house.oy},${rec.house.oz})`));
+        for (const line of signReport(p.dimension, rec, p)) p.sendMessage("  " + line);
       }
-      if (!n) p.sendMessage("§e[BMH 看板]§r 96マス以内に、建物のある村の倉庫が見つかりません");
+      if (!n) p.sendMessage(tr(p, "§e[BMH 看板]§r 96マス以内に、建物のある村の倉庫が見つかりません", "§e[BMH Signs]§r No village warehouse with a building was found within 96 blocks"));
     });
   } catch (e) { noteError("ui/village-sign:signs", e); }
   try {
@@ -42,7 +43,7 @@ export function startVillageSign() {
       system.run(() => {
         try {
           const core = listCores("village").find((c) => !c.dissolving && c.dimId === block.dimension.id && matchVillage(c, [v]));
-          if (!core) { player.sendMessage("§7この村はまだコアに結び付いていません(鐘のコアを置くと、依頼が出ます)"); return; }
+          if (!core) { player.sendMessage(tr(player, "§7この村はまだコアに結び付いていません(鐘のコアを置くと、依頼が出ます)", "§7This village is not linked to a core yet (place a bell core and requests will appear)")); return; }
           openVillageQuests(player, core.id);
         } catch (e) { noteError("ui/village-sign:open", e); }
       });

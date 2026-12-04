@@ -1,5 +1,7 @@
 // warehouse.js — 村・不動産まわりを機能ごとに分けたファイル
 import * as server from "@minecraft/server";
+import { tr, trR } from "../common/bi.js";
+import { itemLabel } from "../economy/item-names.js";
 import { VILLAGE_RANGE_XZ } from "../common/config.js";
 import { getBlockSafe } from "../common/util.js";
 import { WAREHOUSE_MATS, rotPos, HOUSE_SIGNS, HOUSE_STAGES, MAT_NAMES } from "./blueprint.js";
@@ -127,21 +129,23 @@ export function questSignVillage(dimId, loc) {
 }
 
 // 診断用: 掲示板の看板4枚の「期待する位置」と「実際にある物」を返す(読むだけ。書き換えない)
-export function signReport(dim, rec) {
-    if (!rec.house) return [`建物なし(旧式の看板: ${rec.sign ? rec.sign.join(",") : "なし"})`];
-    const names = ["上左(掲示板)", "上右(倉庫)", "下左(作物・漁)", "下右(クエスト)"];
+export function signReport(dim, rec, player = null) {
+    if (!rec.house) return [tr(player, `建物なし(旧式の看板: ${rec.sign ? rec.sign.join(",") : "なし"})`, `No building (old-style sign: ${rec.sign ? rec.sign.join(",") : "none"})`)];
+    const names = [tr(player, "上左(掲示板)", "top-left (board)"), tr(player, "上右(倉庫)", "top-right (warehouse)"), tr(player, "下左(作物・漁)", "bottom-left (crops/fish)"), tr(player, "下右(クエスト)", "bottom-right (quests)")];
     const wantSign = (WAREHOUSE_MATS[rec.mat ?? "birch"] ?? WAREHOUSE_MATS.birch).sign;
-    const out = [`素材:${rec.mat ?? "birch"} 期待:${wantSign} 向き:${rec.house.rot} 段階:${rec.house.stage ?? 0}/${HOUSE_STAGES}`];
+    const out = [tr(player, `素材:${rec.mat ?? "birch"} 期待:${wantSign} 向き:${rec.house.rot} 段階:${rec.house.stage ?? 0}/${HOUSE_STAGES}`, `material: ${rec.mat ?? "birch"} expected: ${wantSign} rotation: ${rec.house.rot} stage: ${rec.house.stage ?? 0}/${HOUSE_STAGES}`)];
     for (let i = 0; i < 4; i++) {
         const [dx, dy, dz] = rotPos(HOUSE_SIGNS[i], rec.house.rot);
         const x = rec.house.ox + dx, y = rec.house.oy + dy, z = rec.house.oz + dz;
         const b = getBlockSafe(dim, { x, y, z });
         let comp = "-";
-        try { comp = b ? (b.getComponent("minecraft:sign") ? "看板あり" : "看板成分なし") : "未読込"; } catch (e) { comp = "例外"; }
-        out.push(`${names[i]} (${x},${y},${z}) 実際:${b ? b.typeId : "なし"} / ${comp}`);
+        try { comp = b ? (b.getComponent("minecraft:sign") ? tr(player, "看板あり", "has sign") : tr(player, "看板成分なし", "no sign component")) : tr(player, "未読込", "not loaded"); } catch (e) { comp = tr(player, "例外", "error"); }
+        out.push(`${names[i]} (${x},${y},${z}) ${tr(player, "実際", "actual")}:${b ? b.typeId : tr(player, "なし", "none")} / ${comp}`);
     }
     return out;
 }
+
+const enItem = (id) => { try { return itemLabel(id, "en"); } catch (e) { return String(id).replace("minecraft:", ""); } };
 
 export function updateBoard(dim, rec, villagers) {
     const ds = dayState(rec);
@@ -150,10 +154,10 @@ export function updateBoard(dim, rec, villagers) {
         // HOUSE_SIGNS(上左・上右・下左・下右)。4枚目はクエスト用の枠として
         // 空けてある(クエスト自体は BMH 側の仕組み)。
         const texts = [
-            `村の掲示板\n人口 ${villagers.length}人`,
-            `倉庫\n${whTotalItems(dim, rec)} 個`,
-            `作物 ${JP_ITEM[ds.crops[0]]}・${JP_ITEM[ds.crops[1]]}\n漁 ${JP_ITEM[ds.fish[0]]}・${JP_ITEM[ds.fish[1]]}`,
-            "クエスト\n（タップで開く）"
+            trR(rec, `村の掲示板\n人口 ${villagers.length}人`, `Village Board\nPop. ${villagers.length}`),
+            trR(rec, `倉庫\n${whTotalItems(dim, rec)} 個`, `Warehouse\n${whTotalItems(dim, rec)} items`),
+            trR(rec, `作物 ${JP_ITEM[ds.crops[0]]}・${JP_ITEM[ds.crops[1]]}\n漁 ${JP_ITEM[ds.fish[0]]}・${JP_ITEM[ds.fish[1]]}`, `Crops ${enItem(ds.crops[0])}, ${enItem(ds.crops[1])}\nFish ${enItem(ds.fish[0])}, ${enItem(ds.fish[1])}`),
+            trR(rec, "クエスト\n（タップで開く）", "Quests\n(tap to open)")
         ];
         // 看板の型チェックが原型の birch のまま残っていて、
         // トウヒ/アカシア/砂岩(オーク看板)の村では掲示板が書けなかった。
@@ -174,7 +178,7 @@ export function updateBoard(dim, rec, villagers) {
     if (!rec.sign) return;
     const b = getBlockSafe(dim, { x: rec.sign[0], y: rec.sign[1], z: rec.sign[2] });
     if (!b) return;
-    const text = ["村の掲示板", `人口 ${villagers.length}人 倉庫${whTotalItems(dim, rec)}`, `作物 ${JP_ITEM[ds.crops[0]]}・${JP_ITEM[ds.crops[1]]}`, `漁 ${JP_ITEM[ds.fish[0]]}・${JP_ITEM[ds.fish[1]]}`].join("\n");
+    const text = trR(rec, ["村の掲示板", `人口 ${villagers.length}人`, `作物 ${JP_ITEM[ds.crops[0]]}・${JP_ITEM[ds.crops[1]]}`, `漁 ${JP_ITEM[ds.fish[0]]}・${JP_ITEM[ds.fish[1]]}`], ["Village Board", `Pop. ${villagers.length}`, `Crops ${enItem(ds.crops[0])}, ${enItem(ds.crops[1])}`, `Fish ${enItem(ds.fish[0])}, ${enItem(ds.fish[1])}`]).join("\n");
     setSignText(b, text);
 }
 
@@ -216,7 +220,7 @@ export function fletcherConversion(dim, rec, tod) {
 // ---------- 倉庫デバッグコマンド ----------
 export function whDebugRec(player) {
     const rec = villageRecordNear(player.dimension, player.location, 48);
-    if (!rec) player.sendMessage("§e[BMH 倉庫]§r 近くに登録済みの村(倉庫)がありません");
+    if (!rec) player.sendMessage(tr(player, "§e[BMH 倉庫]§r 近くに登録済みの村(倉庫)がありません", "§e[BMH Warehouse]§r No registered village (warehouse) nearby"));
     return rec;
 }
 
@@ -232,11 +236,11 @@ export function whList(player) {
             counts.set(key, (counts.get(key) ?? 0) + item.amount);
         }
     }
-    if (counts.size === 0) { player.sendMessage("§e[BMH 倉庫]§r 空です"); return; }
+    if (counts.size === 0) { player.sendMessage(tr(player, "§e[BMH 倉庫]§r 空です", "§e[BMH Warehouse]§r Empty")); return; }
     const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-    player.sendMessage(`§e[BMH 倉庫]§r 中身 ${rows.length}種 / 合計 ${whTotalItems(player.dimension, rec)}`);
+    player.sendMessage(tr(player, `§e[BMH 倉庫]§r 中身 ${rows.length}種 / 合計 ${whTotalItems(player.dimension, rec)}`, `§e[BMH Warehouse]§r Contents: ${rows.length} kinds / total ${whTotalItems(player.dimension, rec)}`));
     for (const [k, n] of rows.slice(0, 20)) player.sendMessage(`  ${k.replace("minecraft:", "")} x${n}`);
-    if (rows.length > 20) player.sendMessage(`  ...ほか ${rows.length - 20}種`);
+    if (rows.length > 20) player.sendMessage(tr(player, `  ...ほか ${rows.length - 20}種`, `  ...and ${rows.length - 20} more kinds`));
 }
 
 export function whAdd(player, args) {
@@ -245,9 +249,9 @@ export function whAdd(player, args) {
     const [idRaw, nRaw] = args;
     const typeId = idRaw ? (idRaw.includes(":") ? idRaw : `minecraft:${idRaw}`) : null;
     const n = parseInt(nRaw, 10);
-    if (!typeId || !Number.isFinite(n) || n <= 0) { player.sendMessage("§e[BMH 倉庫]§r 使い方: /scriptevent bmh:wh_add <アイテムID> <個数>"); return; }
+    if (!typeId || !Number.isFinite(n) || n <= 0) { player.sendMessage(tr(player, "§e[BMH 倉庫]§r 使い方: /scriptevent bmh:wh_add <アイテムID> <個数>", "§e[BMH Warehouse]§r Usage: /scriptevent bmh:wh_add <item id> <count>")); return; }
     let max = 64;
-    try { max = new server.ItemStack(typeId, 1).maxAmount || 64; } catch (e) { noteError("villages/warehouse:whAdd:L222", e); player.sendMessage(`§e[BMH 倉庫]§r アイテムが見つかりません: ${typeId}`); return; }
+    try { max = new server.ItemStack(typeId, 1).maxAmount || 64; } catch (e) { noteError("villages/warehouse:whAdd:L222", e); player.sendMessage(tr(player, `§e[BMH 倉庫]§r アイテムが見つかりません: ${typeId}`, `§e[BMH Warehouse]§r Item not found: ${typeId}`)); return; }
     let left = n, added = 0;
     while (left > 0) {
         const done = whGiveStack(player.dimension, rec, new server.ItemStack(typeId, Math.min(max, left)));
@@ -255,7 +259,7 @@ export function whAdd(player, args) {
         added += done;
         left -= done;
     }
-    player.sendMessage(`§e[BMH 倉庫]§r ${typeId.replace("minecraft:", "")} を ${added} 個入れました${added < n ? "(倉庫が満杯です)" : ""}`);
+    player.sendMessage(tr(player, `§e[BMH 倉庫]§r ${typeId.replace("minecraft:", "")} を ${added} 個入れました${added < n ? "(倉庫が満杯です)" : ""}`, `§e[BMH Warehouse]§r Added ${added} x ${typeId.replace("minecraft:", "")}${added < n ? " (the warehouse is full)" : ""}`));
 }
 
 export function whTakeCmd(player, args) {
@@ -264,10 +268,10 @@ export function whTakeCmd(player, args) {
     const [idRaw, nRaw] = args;
     const typeId = idRaw ? (idRaw.includes(":") ? idRaw : `minecraft:${idRaw}`) : null;
     const n = parseInt(nRaw, 10);
-    if (!typeId || !Number.isFinite(n) || n <= 0) { player.sendMessage("§e[BMH 倉庫]§r 使い方: /scriptevent bmh:wh_take <アイテムID> <個数>"); return; }
+    if (!typeId || !Number.isFinite(n) || n <= 0) { player.sendMessage(tr(player, "§e[BMH 倉庫]§r 使い方: /scriptevent bmh:wh_take <アイテムID> <個数>", "§e[BMH Warehouse]§r Usage: /scriptevent bmh:wh_take <item id> <count>")); return; }
     const had = whCount(player.dimension, rec, typeId);
-    if (!whTake(player.dimension, rec, typeId, n)) { player.sendMessage(`§e[BMH 倉庫]§r 在庫が足りません(${typeId.replace("minecraft:", "")} の在庫 ${had})`); return; }
-    player.sendMessage(`§e[BMH 倉庫]§r ${typeId.replace("minecraft:", "")} を ${n} 個取り出しました(残り ${had - n})`);
+    if (!whTake(player.dimension, rec, typeId, n)) { player.sendMessage(tr(player, `§e[BMH 倉庫]§r 在庫が足りません(${typeId.replace("minecraft:", "")} の在庫 ${had})`, `§e[BMH Warehouse]§r Not enough stock (${typeId.replace("minecraft:", "")}: ${had} in stock)`)); return; }
+    player.sendMessage(tr(player, `§e[BMH 倉庫]§r ${typeId.replace("minecraft:", "")} を ${n} 個取り出しました(残り ${had - n})`, `§e[BMH Warehouse]§r Took ${n} x ${typeId.replace("minecraft:", "")} (${had - n} left)`));
 }
 
 export function whClear(player) {
@@ -280,12 +284,12 @@ export function whClear(player) {
             if (item && !item.nameTag) { removed += item.amount; try { c.setItem(i, undefined); } catch (e) { noteError("villages/warehouse:whClear:L251", e); } }
         }
     }
-    player.sendMessage(`§e[BMH 倉庫]§r ${removed} 個を空にしました(名前付きの品は残してあります)`);
+    player.sendMessage(tr(player, `§e[BMH 倉庫]§r ${removed} 個を空にしました(名前付きの品は残してあります)`, `§e[BMH Warehouse]§r Emptied ${removed} items (named items were kept)`));
 }
 
 export function reportVillage(player) {
     const rec = villageRecordNear(player.dimension, player.location, 48);
-    if (!rec) { player.sendMessage("§e[BMH 村]§r 近くに登録済みの村(倉庫)がありません"); return; }
+    if (!rec) { player.sendMessage(tr(player, "§e[BMH 村]§r 近くに登録済みの村(倉庫)がありません", "§e[BMH Village]§r No registered village (warehouse) nearby")); return; }
     const bellLoc = { x: rec.bell[0], y: rec.bell[1], z: rec.bell[2] };
     let villagers = [];
     const seenR = new Set();
@@ -297,24 +301,26 @@ export function reportVillage(player) {
     const adults = villagers.filter((v) => !isBabyV(v)).length;
     const ds = dayState(rec);
     const short = (id) => id.replace("minecraft:", "");
-    const whKind = (rec.house ? `自作・建物 ${rec.house.stage}/${HOUSE_STAGES}段階 素材:${MAT_NAMES[rec.mat ?? "birch"]}` : rec.placed ? "自作" : "既存") + (rec.dormant ? " 休止中" : "");
-    player.sendMessage(`§e[BMH 村]§r 鐘 ${bellsOf(rec).length}つ / 人数 ${villagers.length}(大人 ${adults}) / 倉庫 ${whKind} ${(rec.slots ?? rec.blocks).length}マス 保護中 / 品数 ${whTotalItems(player.dimension, rec)}`);
-    player.sendMessage(`§e[BMH 村]§r 今日の作物 ${ds.crops.map(short).join("・")} / 漁 ${ds.fish.map(short).join("・")} / 斧 ${ds.axes}/5 / 露天掘り ${rec.pit ? "記録あり" : "未記録"}`);
+    const MAT_EN = { birch: "birch", spruce: "spruce", acacia: "acacia", sandstone: "sandstone" };
+    const whKind = tr(player, (rec.house ? `自作・建物 ${rec.house.stage}/${HOUSE_STAGES}段階 素材:${MAT_NAMES[rec.mat ?? "birch"]}` : rec.placed ? "自作" : "既存") + (rec.dormant ? " 休止中" : ""),
+        (rec.house ? `built / building stage ${rec.house.stage}/${HOUSE_STAGES}, material: ${MAT_EN[rec.mat ?? "birch"]}` : rec.placed ? "built" : "existing") + (rec.dormant ? " (dormant)" : ""));
+    player.sendMessage(tr(player, `§e[BMH 村]§r 鐘 ${bellsOf(rec).length}つ / 人数 ${villagers.length}(大人 ${adults}) / 倉庫 ${whKind} ${(rec.slots ?? rec.blocks).length}マス 保護中 / 品数 ${whTotalItems(player.dimension, rec)}`, `§e[BMH Village]§r Bells ${bellsOf(rec).length} / villagers ${villagers.length} (adults ${adults}) / warehouse ${whKind}, ${(rec.slots ?? rec.blocks).length} blocks protected / items ${whTotalItems(player.dimension, rec)}`));
+    player.sendMessage(tr(player, `§e[BMH 村]§r 今日の作物 ${ds.crops.map(short).join("・")} / 漁 ${ds.fish.map(short).join("・")} / 斧 ${ds.axes}/5 / 露天掘り ${rec.pit ? "記録あり" : "未記録"}`, `§e[BMH Village]§r Today's crops ${ds.crops.map(short).join(", ")} / fish ${ds.fish.map(short).join(", ")} / axes ${ds.axes}/5 / open pit ${rec.pit ? "recorded" : "not recorded"}`));
     const blds = siteOf(player.dimension, rec).blds ?? [];
     const fN = blds.filter((b) => b.k === "f").length;
-    player.sendMessage(`§e[BMH 村]§r 建物 ${blds.length}件 (施設 ${fN} / 民家 ${blds.length - fN}) 不動産価格ベース合計 ${blds.reduce((sum, b) => sum + (b.price || 0), 0)}`);
-    { const st = siteOf(player.dimension, rec); player.sendMessage(`§e[BMH 村]§r 資産評価 (40^3セル) ${(st.cells ?? []).length}セル / 合計 ${st.assets ?? 0}点`); } // 
+    player.sendMessage(tr(player, `§e[BMH 村]§r 建物 ${blds.length}件 (施設 ${fN} / 民家 ${blds.length - fN}) 不動産価格ベース合計 ${blds.reduce((sum, b) => sum + (b.price || 0), 0)}`, `§e[BMH Village]§r Buildings ${blds.length} (facilities ${fN} / houses ${blds.length - fN}), real-estate base price total ${blds.reduce((sum, b) => sum + (b.price || 0), 0)}`));
+    { const st = siteOf(player.dimension, rec); player.sendMessage(tr(player, `§e[BMH 村]§r 資産評価 (40^3セル) ${(st.cells ?? []).length}セル / 合計 ${st.assets ?? 0}点`, `§e[BMH Village]§r Asset valuation (40^3 cells) ${(st.cells ?? []).length} cells / total ${st.assets ?? 0} points`)); } // 
     // 不足の表示: 変換材料と欠員の職業
     const dim = player.dimension;
     const needs = [];
     const profs = new Set(villagers.filter((v) => !isBabyV(v)).map((v) => professionOf(v)));
-    if (profs.has("librarian") && (whCount(dim, rec, "minecraft:sugar_cane") < 3 || whCount(dim, rec, "minecraft:leather") < 1)) needs.push("司書の材料(サトウキビ3/革1)");
-    if (profs.has("toolsmith") && (whCount(dim, rec, "minecraft:coal") < 1 || LOG_TYPES.every((t) => whCount(dim, rec, t) === 0))) needs.push("道具鍛冶の材料(石炭/原木)");
-    if (profs.has("weaponsmith") && ds.axes < 5 && whCount(dim, rec, "minecraft:iron_ingot") < 3) needs.push("武器鍛冶の材料(鉄3)");
-    player.sendMessage(needs.length ? `§e[BMH 村]§r 不足: ${needs.join(" / ")}` : "§e[BMH 村]§r 不足: なし");
+    if (profs.has("librarian") && (whCount(dim, rec, "minecraft:sugar_cane") < 3 || whCount(dim, rec, "minecraft:leather") < 1)) needs.push(tr(player, "司書の材料(サトウキビ3/革1)", "librarian materials (3 sugar cane / 1 leather)"));
+    if (profs.has("toolsmith") && (whCount(dim, rec, "minecraft:coal") < 1 || LOG_TYPES.every((t) => whCount(dim, rec, t) === 0))) needs.push(tr(player, "道具鍛冶の材料(石炭/原木)", "toolsmith materials (coal / logs)"));
+    if (profs.has("weaponsmith") && ds.axes < 5 && whCount(dim, rec, "minecraft:iron_ingot") < 3) needs.push(tr(player, "武器鍛冶の材料(鉄3)", "weaponsmith materials (3 iron)"));
+    player.sendMessage(needs.length ? tr(player, `§e[BMH 村]§r 不足: ${needs.join(" / ")}`, `§e[BMH Village]§r Missing: ${needs.join(" / ")}`) : tr(player, "§e[BMH 村]§r 不足: なし", "§e[BMH Village]§r Missing: none"));
     const PROF_JP = { farmer: "農民", fisher: "漁師", shepherd: "羊使い", fletcher: "矢師", librarian: "司書", cartographer: "地図職人", cleric: "聖職者", armorer: "鎧鍛冶", weaponsmith: "武器鍛冶", toolsmith: "道具鍛冶", butcher: "肉屋", leatherworker: "革細工", mason: "石工" };
-    const missing = Object.keys(PROF_JP).filter((x) => !profs.has(x)).map((x) => PROF_JP[x]);
-    if (missing.length) player.sendMessage(`§e[BMH 村]§r いない職業: ${missing.join("・")}`);
+    const missing = Object.keys(PROF_JP).filter((x) => !profs.has(x)).map((x) => tr(player, PROF_JP[x], x));
+    if (missing.length) player.sendMessage(tr(player, `§e[BMH 村]§r いない職業: ${missing.join("・")}`, `§e[BMH Village]§r Missing professions: ${missing.join(", ")}`))
 }
 
 // このファイルの起動時の処理(購読・定期処理)。main.js が決まった順に呼ぶ。

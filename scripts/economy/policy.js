@@ -1,3 +1,4 @@
+import { isJa } from "../common/bi.js";
 import { world, system } from "@minecraft/server";
 
 // ==========================================
@@ -486,36 +487,39 @@ function pct(v) {
   return (v * 100).toFixed(3) + "%";
 }
 
-function fmtParam(def, v) {
-  if (def.unit === "weeks") return `${v}週`;
-  if (def.unit === "base") return `${v}E(ベース)`;
-  if (def.unit === "count") return `${v}件`;
-  if (def.unit === "days") return `${v}日`;
+function fmtParam(def, v, ja = true) {
+  if (def.unit === "weeks") return ja ? `${v}週` : `${v} wk`;
+  if (def.unit === "base") return ja ? `${v}E(ベース)` : `${v} E (base)`;
+  if (def.unit === "count") return ja ? `${v}件` : `${v}`;
+  if (def.unit === "days") return ja ? `${v}日` : `${v} d`;
   if (def.unit === "ratio") return `x${v}`;
   return pct(v);
 }
 
-function handleCommand(message) {
+function handleCommand(message, ja = true) {
+  const F = (d, v) => fmtParam(d, v, ja);
   const [cmd, a, b, c] = message.trim().split(/\s+/);
   switch (cmd) {
     case "list":
     case "":
     case undefined:
-      return listPolicyParams().map((p) => `${p.key}: ${fmtParam(p, p.value)} (既定 ${fmtParam(p, p.default)} / 範囲 ${fmtParam(p, p.min)}〜${fmtParam(p, p.max)} / 1回 ±${fmtParam(p, p.maxStep)} / 間隔 ${p.cooldownWeeks}週)`).join("\n");
+      return listPolicyParams().map((p) => ja
+        ? `${p.key}: ${F(p, p.value)} (既定 ${F(p, p.default)} / 範囲 ${F(p, p.min)}〜${F(p, p.max)} / 1回 ±${F(p, p.maxStep)} / 間隔 ${p.cooldownWeeks}週)`
+        : `${p.key}: ${F(p, p.value)} (default ${F(p, p.default)} / range ${F(p, p.min)} to ${F(p, p.max)} / step ±${F(p, p.maxStep)} / cooldown ${p.cooldownWeeks} wk)`).join("\n");
     case "get":
-      return POLICY_PARAMS[a] ? `${a}: ${fmtParam(POLICY_PARAMS[a], getPolicyParam(a))}` : `unknown key: ${a}`;
+      return POLICY_PARAMS[a] ? `${a}: ${F(POLICY_PARAMS[a], getPolicyParam(a))}` : `unknown key: ${a}`;
     case "set": {
       const value = parseFloat(b);
       const r = setPolicyParam(a, value, { source: "admin", force: c === "force" });
-      return r.ok ? `${a}: ${fmtParam(POLICY_PARAMS[a], r.old)} -> ${fmtParam(POLICY_PARAMS[a], r.value)}` : `rejected: ${r.reason}${r.message ? " - " + r.message.ja : ""}${r.maxStep ? " (maxStep " + r.maxStep + ")" : ""}${r.nextWeek ? " (next week " + r.nextWeek + ")" : ""}`;
+      return r.ok ? `${a}: ${F(POLICY_PARAMS[a], r.old)} -> ${F(POLICY_PARAMS[a], r.value)}` : `rejected: ${r.reason}${r.message ? " - " + (ja ? r.message.ja : r.message.en) : ""}${r.maxStep ? " (maxStep " + r.maxStep + ")" : ""}${r.nextWeek ? " (next week " + r.nextWeek + ")" : ""}`;
     }
     case "reset": {
       if (a === "all") return `reset all: ${resetAllPolicyParams().changed} parameter(s) restored`;
       const r = resetPolicyParam(a);
-      return r.ok ? `${a}: reset to ${fmtParam(POLICY_PARAMS[a], r.value)}` : `rejected: ${r.reason}`;
+      return r.ok ? `${a}: reset to ${F(POLICY_PARAMS[a], r.value)}` : `rejected: ${r.reason}`;
     }
     case "history":
-      return getPolicyHistory(parseInt(a, 10) || 10).map((h) => `w${h.week} ${h.key}: ${fmtParam(POLICY_PARAMS[h.key] ?? {}, h.old)} -> ${fmtParam(POLICY_PARAMS[h.key] ?? {}, h.value)} by ${h.source}${h.force ? " (force)" : ""}`).join("\n") || "(no changes)";
+      return getPolicyHistory(parseInt(a, 10) || 10).map((h) => `w${h.week} ${h.key}: ${F(POLICY_PARAMS[h.key] ?? {}, h.old)} -> ${F(POLICY_PARAMS[h.key] ?? {}, h.value)} by ${h.source}${h.force ? " (force)" : ""}`).join("\n") || "(no changes)";
     default:
       return "usage: list | get <key> | set <key> <value> [force] | reset <key|all> | history [n]";
   }
@@ -524,8 +528,9 @@ function handleCommand(message) {
 export function startPolicyScriptEvent() {
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     if (ev.id !== "bmh:policy") return;
-    const text = "[Policy]\n" + handleCommand(ev.message);
     const target = ev.sourceEntity;
+    let ja = true; try { ja = target && typeof target.sendMessage === "function" ? isJa(target) : false; } catch (e) { ja = true; }
+    const text = "[Policy]\n" + handleCommand(ev.message, ja);
     if (target && typeof target.sendMessage === "function") target.sendMessage(text);
     else console.warn("[BeeMyHoney] " + text);
   });

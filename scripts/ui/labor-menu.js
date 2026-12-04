@@ -130,6 +130,7 @@ function openBonusScreen(player, lecternLocation, id) {
     if (res.canceled || res.selection === 1) return openStaffMenu(player, lecternLocation);
     const r = claimBonusQuest(player, id);
     if (r.ok) player.sendMessage(t(lang, STR.tutorialRewardGot, r.given.map((g) => `${itemLabel(g.id, lang)} ×${g.n}`).join(", ")));
+    else if (r.reason === "needVillageQuest") player.sendMessage(t(lang, STR.bonusNeedVillageQuest));
     return openStaffMenu(player, lecternLocation);
   }).catch((e) => console.warn("[BeeMyHoney] UI error: " + e));
 }

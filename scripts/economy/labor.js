@@ -1,3 +1,4 @@
+import { tr } from "../common/bi.js";
 import { getPriceLevel, scaleEInt } from "./price-level.js";
 import { pickVillagerName } from "../i18n/names.js";
 import { creditEmeralds, debitEmeralds, FLOW } from "./ledger.js";
@@ -467,7 +468,7 @@ export function recordLicenseWork(player, blockTypeId, action, blockLocation, di
       state.progress = 0;
       state.chunkProgress = {}; // 次の段階に向けて仕切り直し
       try {
-        player.sendMessage(`§a[HRMHRM] ${def.name.ja} のライセンスがLv${nextStage.level}(${nextStage.label.ja})になりました！`);
+        player.sendMessage(tr(player, `§a[HRMHRM] ${def.name.ja} のライセンスがLv${nextStage.level}(${nextStage.label.ja})になりました！`, `§a[HRMHRM] Your ${def.name.en} license reached Lv${nextStage.level} (${nextStage.label.en})!`));
       } catch (e) { noteError("economy/labor:recordLicenseWork:L468", e); /* メッセージ送信失敗は無視 */ }
     }
 

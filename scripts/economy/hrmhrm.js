@@ -1,4 +1,7 @@
 import { world, system } from "@minecraft/server";
+import { tr, trW } from "../common/bi.js";
+// 出力先がプレイヤーならその言語、コンソールならシステム(ワールド)の言語
+const T = (p, ja, en) => (p ? tr(p, ja, en) : trW(ja, en));
 import { getWeekFlows, getCurrentWeek } from "./ledger.js";
 import { scaleE, getPriceLevel } from "./price-level.js";
 import {
@@ -194,24 +197,24 @@ export function runHrmhrmWeekly() {
 // ---- レポート ----
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
 
-export function formatHrmhrmReport() {
+export function formatHrmhrmReport(p) {
   const acct = ensureHrmhrmAccount();
   const s = getBalanceSheet(acct);
   const last = acct.weekly[acct.weekly.length - 1];
   const lines = [
     `[HRMHRM] level x${getPriceLevel().toFixed(3)} / processed week ${acct.processedWeek}`,
-    `資産 ${fmt(s.assets)}E = 現金 ${fmt(s.cash)} + 債権 ${fmt(s.receivables)} + 現物 ${fmt(s.holdingsValue)}(貴金属 ${fmt(s.preciousValue)})`,
-    `負債 ${fmt(s.liabilities)}E / 純資産 ${fmt(s.equity)}E / 貴金属の割合 ${(s.preciousShare * 100).toFixed(1)}%` + (s.coverage === null ? "" : ` / 裏打ち ${s.coverage.toFixed(2)}倍`)
+    T(p, `資産 ${fmt(s.assets)}E = 現金 ${fmt(s.cash)} + 債権 ${fmt(s.receivables)} + 現物 ${fmt(s.holdingsValue)}(貴金属 ${fmt(s.preciousValue)})`, `Assets ${fmt(s.assets)}E = cash ${fmt(s.cash)} + receivables ${fmt(s.receivables)} + goods ${fmt(s.holdingsValue)} (precious metals ${fmt(s.preciousValue)})`),
+    T(p, `負債 ${fmt(s.liabilities)}E / 純資産 ${fmt(s.equity)}E / 貴金属の割合 ${(s.preciousShare * 100).toFixed(1)}%` + (s.coverage === null ? "" : ` / 裏打ち ${s.coverage.toFixed(2)}倍`), `Liabilities ${fmt(s.liabilities)}E / equity ${fmt(s.equity)}E / precious-metal share ${(s.preciousShare * 100).toFixed(1)}%` + (s.coverage === null ? "" : ` / backing ${s.coverage.toFixed(2)}x`))
   ];
-  const holdings = Object.entries(s.byKey).map(([k, v]) => `${k} ${fmt(v.units)}個 @${v.price.toFixed(2)}E`).join(", ");
-  if (holdings) lines.push(`保有: ${holdings}`);
-  if (last) lines.push(`直近の週(w${last.week}): 収益 ${fmt(last.revenue)} / 費用 ${fmt(last.expense)} / 損益 ${fmt(last.net)}` + (last.actions.length ? ` / 動き: ${last.actions.map((a) => a.type).join(",")}` : ""));
+  const holdings = Object.entries(s.byKey).map(([k, v]) => `${k} ${fmt(v.units)}${T(p, "個", " units")} @${v.price.toFixed(2)}E`).join(", ");
+  if (holdings) lines.push(`${T(p, "保有", "Holdings")}: ${holdings}`);
+  if (last) lines.push(T(p, `直近の週(w${last.week}): 収益 ${fmt(last.revenue)} / 費用 ${fmt(last.expense)} / 損益 ${fmt(last.net)}` + (last.actions.length ? ` / 動き: ${last.actions.map((a) => a.type).join(",")}` : ""), `Last week (w${last.week}): revenue ${fmt(last.revenue)} / expense ${fmt(last.expense)} / net ${fmt(last.net)}` + (last.actions.length ? ` / actions: ${last.actions.map((a) => a.type).join(",")}` : "")));
   const req = getPendingFundingRequests();
-  if (req.length) lines.push(`資金の申請(審査待ち): ${req.map((r) => r.entityId + " " + fmt(r.amount) + " E / " + r.reason).join(", ")}`);
+  if (req.length) lines.push(`${T(p, "資金の申請(審査待ち)", "Funding requests (pending)")}: ${req.map((r) => r.entityId + " " + fmt(r.amount) + " E / " + r.reason).join(", ")}`);
   const inter = getInterventions().filter((r) => r.status === "open");
-  if (inter.length) lines.push(`介入案件: ${inter.map((r) => r.entityId + "(" + r.reason + ")").join(", ")}`);
-  if (getTotalWriteOff() > 0) lines.push(`消えたお金(登録解除): ${fmt(getTotalWriteOff())}E`);
-  lines.push(formatPoolReport());
+  if (inter.length) lines.push(`${T(p, "介入案件", "Interventions")}: ${inter.map((r) => r.entityId + "(" + r.reason + ")").join(", ")}`);
+  if (getTotalWriteOff() > 0) lines.push(`${T(p, "消えたお金(登録解除)", "Written-off money (deregistered)")}: ${fmt(getTotalWriteOff())}E`);
+  lines.push(formatPoolReport(p));
   return lines.join("\n");
 }
 
@@ -227,7 +230,7 @@ export function startHrmhrm() {
     if (ev.id !== "bmh:account") return;
     const arg = ev.message.trim();
     let text;
-    if (arg === "" || arg === "hrmhrm") text = formatHrmhrmReport() + "\n" + formatDevBankReport();
+    if (arg === "" || arg === "hrmhrm") { const sp = ev.sourceEntity && typeof ev.sourceEntity.sendMessage === "function" ? ev.sourceEntity : null; text = formatHrmhrmReport(sp) + "\n" + formatDevBankReport(sp); }
     else if (arg === "list") text = "[Accounts] " + (listAccountIds().join(", ") || "(none)");
     else text = "usage: hrmhrm | list";
     const target = ev.sourceEntity;

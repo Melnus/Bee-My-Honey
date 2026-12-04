@@ -1,4 +1,7 @@
 import { world, system } from "@minecraft/server";
+import { tr, trW } from "../common/bi.js";
+// 出力先がプレイヤーならその言語、コンソールならシステム(ワールド)の言語
+const T = (p, ja, en) => (p ? tr(p, ja, en) : trW(ja, en));
 import { NPC_COMPANIES } from "../data/npc-company-data.js";
 import { STOCKS } from "../data/market-data.js";
 import { getPolicyParam } from "./policy.js";
@@ -168,17 +171,17 @@ export function startNpcCompanies() {
     const say = (m) => (target && typeof target.sendMessage === "function" ? target.sendMessage(m) : console.warn("[BeeMyHoney] " + m));
     const arg = String(ev.message ?? "").trim();
     if (arg === "run") { world.setDynamicProperty(DAY_KEY, undefined); npcDaily(); say("[NPC] ran daily"); return; }
-    say(npcReport());
+    say(npcReport(target && typeof target.sendMessage === "function" ? target : null));
   });
 }
 
-export function npcReport() {
-  const lines = [`[NPC会社] 稼働=${npcEnabled() ? "ON" : "冬眠"}`];
+export function npcReport(p) {
+  const lines = [T(p, `[NPC会社] 稼働=${npcEnabled() ? "ON" : "冬眠"}`, `[NPC companies] status=${npcEnabled() ? "ON" : "dormant"}`)];
   for (const def of NPC_COMPANIES) {
     const a = getEntityAccount(def.id); const c = loadCore(def.id);
-    if (!a) { lines.push(`${def.id}: (未開業)`); continue; }
+    if (!a) { lines.push(`${def.id}: ${T(p, "(未開業)", "(not opened)")}`); continue; }
     const st = Object.entries(c?.stock ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${k.replace("minecraft:", "")}×${n}`).join(" ");
-    lines.push(`${def.id} ${plainName(def).ja}: 現金 ${Math.round(a.cash)}E / 在庫 ${st || "なし"} / 依頼 ${Object.keys(c?.npcWant ?? {}).length}品`);
+    lines.push(T(p, `${def.id} ${plainName(def).ja}: 現金 ${Math.round(a.cash)}E / 在庫 ${st || "なし"} / 依頼 ${Object.keys(c?.npcWant ?? {}).length}品`, `${def.id} ${plainName(def).en ?? plainName(def).ja}: cash ${Math.round(a.cash)}E / stock ${st || "none"} / requests ${Object.keys(c?.npcWant ?? {}).length} items`));
   }
   return lines.join("\n");
 }
