@@ -1,37 +1,21 @@
-// base.js — 村・不動産まわりを機能ごとに分けたファイル
+// commands/dev-commands.js — /scriptevent bmh:xxx の開発・管理コマンド(旧 common/base.js の init_dev_commands)
 import * as server from "@minecraft/server";
-import { getBlockSafe } from "./util.js";
+import { getBlockSafe } from "../common/util.js";
 import { CUSTOMS } from "../estates/customs.js";
 import { BIOMES, BUILDINGS } from "../villages/village-data.js";
 import { startCleanupSweep } from "../estates/dungeon.js";
 import { caveCommand } from "../estates/mine.js";
 import { gradeRequest } from "../estates/grade.js";
 import { placeCustomCommand, supplyCommand } from "../estates/estates.js";
+import { findOriginBone } from "../estates/origin.js";
 import { isBabyV } from "../villages/stock.js";
-import { restoreVanillaSchedule } from "../villages/villages.js";
+import { restoreVanillaSchedule } from "../villages/villager.js";
 import { reportVillage, sortWarehouse, whAdd, whClear, whDebugRec, whList, whTakeCmd } from "../villages/warehouse.js";
+import { reportError } from "../diag/report.js";
 import { noteError } from "../diag/errors.js";
-import { tr, isJa, customName, bldName } from "./bi.js";
-
-// エラーは握り潰さない (作者の規則, 2026-11-25): 必ずコンテンツログに出し、
-// プレイヤーにも見えるようにする。チャットへの通知は同じ文脈で連発しないよう間引く。
-const _errLast = new Map();
-
-export function reportError(ctx, e, player) {
-    const detail = (e && e.stack) || String(e);
-    console.warn(`[BMH] エラー (${ctx}): ${detail}`);
-    const now = server.system.currentTick;
-    if (player) {
-        try { player.sendMessage(tr(player, `§c[BMH]§r エラーが発生しました: ${ctx} — ${String(e && e.message || e).slice(0, 120)}`, `§c[BMH]§r An error occurred: ${ctx} — ${String(e && e.message || e).slice(0, 120)}`)); } catch (e) { noteError("common/base:reportError:L24", e); }
-        return;
-    }
-    if (now - (_errLast.get(ctx) || -1e9) < 600) return;
-    _errLast.set(ctx, now);
-    for (const p of server.world.getAllPlayers()) {
-        try { p.sendMessage(tr(p, `§c[BMH]§r エラーが発生しました: ${ctx} (詳細はコンテンツログ)`, `§c[BMH]§r An error occurred: ${ctx} (see the content log for details)`)); } catch (e) { noteError("common/base:reportError:L30", e); }
-    }
-}
-
+import { perfReport, perfClear } from "../diag/perf.js";
+import { plotAt, landCount, landBottom, landTop, LAND_W } from "../estates/land.js";
+import { tr, isJa, customName, bldName } from "../common/bi.js";
 
 // 村の倉庫まわりの仕様(現行のまとめ)
 // - 検知は鐘が錨。倉庫(6x6・5段階)は、鐘にインクを使って契約した時だけ建つ(鐘の周りに村人が2人以上、建て場所が必要)。
@@ -60,6 +44,10 @@ const HELP = [
     "  /scriptevent bmh:wh_take <ID> <個数> 倉庫から品を取り出す",
     "  /scriptevent bmh:wh_clear        倉庫を空にする(名前付きの品は残る)",
     "  /scriptevent bmh:wh_sort         倉庫を今すぐ整理する",
+    "  /scriptevent bmh:land           今いる場所の区画(土地)を表示",
+    "  /scriptevent bmh:perf           定期処理の重さを表示 (bmh:perf clear で数え直す)",
+    "  /scriptevent bmh:land           今いる場所の区画(土地)を表示",
+    "  /scriptevent bmh:perf           定期処理の重さを表示 (bmh:perf clear で数え直す)",
     "  /scriptevent bmh:fix             日課の修復: 周囲64mの大人に今の時刻のバニラ日課イベントを打ち直す(旧版で日課を失った個体の修復用)",
     "  骨ブロック(紙を持ってタップ): 建築メニュー。村の倉庫(第一段階)・会社の建物・鉱山・港もここから建てる",
     "  倉庫を建てる場所が無い村では、骨ブロック36個を渡します。鐘の近くに平らに6x6で敷くと、そこに倉庫を建てます",
@@ -82,6 +70,10 @@ const HELP_EN = [
     "  /scriptevent bmh:wh_take <ID> <count> take items out of the warehouse",
     "  /scriptevent bmh:wh_clear        empty the warehouse (named items stay)",
     "  /scriptevent bmh:wh_sort         sort the warehouse now",
+    "  /scriptevent bmh:land           show the plot (land) you are standing in",
+    "  /scriptevent bmh:perf           show how heavy the periodic work is (bmh:perf clear resets the counters)",
+    "  /scriptevent bmh:land           show the plot (land) you are standing in",
+    "  /scriptevent bmh:perf           show how heavy the periodic work is (bmh:perf clear resets the counters)",
     "  /scriptevent bmh:fix             repair daily routines: re-fire the vanilla routine event for adults within 64 blocks (for villagers that lost their routine in an old version)",
     "  Bone block (tap with paper): build menu. Village warehouse (stage 1), company buildings, mines and ports are also built from here",
     "  A village with no place for a warehouse is given 36 bone blocks. Lay them flat as 6x6 near the bell and the warehouse is built there",
@@ -90,30 +82,14 @@ const HELP_EN = [
 const helpOf = (player) => (isJa(player) ? HELP : HELP_EN);
 
 
+
 // 骨ブロックを原点に建物を建てる実験
 // コマンド bmh:build。建てた物は不動産として登録され、保護される。
 // プリント形式(setPermutation の書き写し)はベッド・ドア等の
 // 2マスブロックと state 辞書の互換で欠けが出たため廃止し、パック同梱の
 // .mcstructure を本体の structure load で置く方式に変更した。
-export function findOriginBone(dim, loc) {
-    let best = null;
-    const cx = Math.floor(loc.x), cy = Math.floor(loc.y), cz = Math.floor(loc.z);
-    for (let x = cx - 16; x <= cx + 16; x++) {
-        for (let z = cz - 16; z <= cz + 16; z++) {
-            for (let y = cy + 8; y >= cy - 8; y--) {
-                const b = getBlockSafe(dim, { x, y, z });
-                if (!b) break;
-                if (b.typeId !== "minecraft:bone_block") continue;
-                const d = Math.hypot(x + 0.5 - loc.x, y - loc.y, z + 0.5 - loc.z);
-                if (!best || d < best.d) best = { x, y, z, d };
-            }
-        }
-    }
-    return best;
-}
-
 function testBuild(player) {
-    const msg = (m) => { try { player.sendMessage(m); } catch (e) { noteError("common/base:msg:L116", e); } };
+    const msg = (m) => { try { player.sendMessage(m); } catch (e) { noteError("commands/dev-commands:msg:L116", e); } };
     const dim = player.dimension;
     const origin = findOriginBone(dim, player.location);
     if (!origin) { msg(tr(player, "§c[BMH 建物テスト]§r 近く(16m以内)に骨ブロックがありません。原点にしたい場所へ骨ブロックを置いてください", "§c[BMH Build test]§r No bone block within 16 blocks. Place one where you want the origin")); return; }
@@ -138,12 +114,12 @@ function testBuild(player) {
                         const to = { x: l.x, y: origin.y + 1, z: l.z };
                         if (penX < penZ) to.x = origin.x + (rx < 3.5 ? -1.5 : 8.5);
                         else to.z = origin.z + (rz < 3.5 ? -1.5 : 8.5);
-                        try { e.teleport(to); } catch (e) { noteError("common/base:sweep:L141", e); }
+                        try { e.teleport(to); } catch (e) { noteError("commands/dev-commands:sweep:L141", e); }
                     }
-                } catch (e) { noteError("common/base:sweep:L143", e); }
+                } catch (e) { noteError("commands/dev-commands:sweep:L143", e); }
             };
             for (let dx = 0; dx < 7; dx++) for (let dz = 0; dz < 7; dz++) {
-                try { dim.runCommand(`setblock ${origin.x + dx} ${origin.y} ${origin.z + dz} minecraft:bone_block`); } catch (e) { noteError("common/base:(コールバック: run):L146", e); }
+                try { dim.runCommand(`setblock ${origin.x + dx} ${origin.y} ${origin.z + dz} minecraft:bone_block`); } catch (e) { noteError("commands/dev-commands:(コールバック: run):L146", e); }
             }
             sweep();
             msg(tr(player, "§e[BMH 建物テスト]§r 骨ブロックの土台を敷きました。5秒後に建てます", "§e[BMH Build test]§r Laid the bone block base. Building in 5 seconds"));
@@ -155,10 +131,10 @@ function testBuild(player) {
             // 土台の撤去: まだ骨ブロックのままのセルだけ消してから一気に建てる
             for (let dx = 0; dx < 7; dx++) for (let dz = 0; dz < 7; dz++) {
                 const fb = getBlockSafe(dim, { x: origin.x + dx, y: origin.y, z: origin.z + dz });
-                if (fb && fb.typeId === "minecraft:bone_block") { try { fb.setType("minecraft:air"); } catch (e) { noteError("common/base:(コールバック: runTimeout):L158", e); } }
+                if (fb && fb.typeId === "minecraft:bone_block") { try { fb.setType("minecraft:air"); } catch (e) { noteError("commands/dev-commands:(コールバック: runTimeout):L158", e); } }
             }
             dim.runCommand(`structure load house1 ${origin.x} ${origin.y} ${origin.z}`);
-          } catch (e) { noteError("common/base:(コールバック: runTimeout):L162", e); msg(tr(player, "§c[BMH 建物テスト]§r structure load に失敗しました: ", "§c[BMH Build test]§r structure load failed: ") + e); } }, 100);
+          } catch (e) { noteError("commands/dev-commands:(コールバック: runTimeout):L162", e); msg(tr(player, "§c[BMH 建物テスト]§r structure load に失敗しました: ", "§c[BMH Build test]§r structure load failed: ") + e); } }, 100);
           server.system.runTimeout(() => { try {
             // house1 のベッドを本体の書き出し形式(minecraft:bed +
             // direction + 色エンティティ)に直して構造物に戻した(Jerry's Colonies
@@ -170,13 +146,13 @@ function testBuild(player) {
             const bedAt = (p) => { const t = tid(p); return t === "minecraft:bed" || t === "minecraft:yellow_bed"; };
             const doorNative = tid(px(1, 1, 3)) === "minecraft:wooden_door" && tid(px(1, 2, 3)) === "minecraft:wooden_door";
             const bedNative = bedAt(px(3, 1, 2)) && bedAt(px(4, 1, 2));
-            if (!doorNative) { try { dim.runCommand(`setblock ${origin.x + 1} ${origin.y + 1} ${origin.z + 3} minecraft:wooden_door ["minecraft:cardinal_direction"="south"]`); } catch (e) { noteError("common/base:(コールバック: runTimeout):L173", e); } }
+            if (!doorNative) { try { dim.runCommand(`setblock ${origin.x + 1} ${origin.y + 1} ${origin.z + 3} minecraft:wooden_door ["minecraft:cardinal_direction"="south"]`); } catch (e) { noteError("commands/dev-commands:(コールバック: runTimeout):L173", e); } }
             if (!bedNative) {
                 // setblock のベッドは指定セルが「頭」になり足が逆側に伸びる(0123 実測)
                 const bedPos = { x: origin.x + 4, y: origin.y + 1, z: origin.z + 2 };
-                try { dim.runCommand(`setblock ${bedPos.x} ${bedPos.y} ${bedPos.z} minecraft:bed ["direction"=3]`); } catch (e) { noteError("common/base:(コールバック: runTimeout):L177", e); }
+                try { dim.runCommand(`setblock ${bedPos.x} ${bedPos.y} ${bedPos.z} minecraft:bed ["direction"=3]`); } catch (e) { noteError("commands/dev-commands:(コールバック: runTimeout):L177", e); }
                 const bedNow = getBlockSafe(dim, bedPos);
-                if (!bedNow || bedNow.typeId !== "minecraft:bed") { try { dim.runCommand(`setblock ${bedPos.x} ${bedPos.y} ${bedPos.z} minecraft:bed`); } catch (e) { noteError("common/base:(コールバック: runTimeout):L179", e); } }
+                if (!bedNow || bedNow.typeId !== "minecraft:bed") { try { dim.runCommand(`setblock ${bedPos.x} ${bedPos.y} ${bedPos.z} minecraft:bed`); } catch (e) { noteError("commands/dev-commands:(コールバック: runTimeout):L179", e); } }
             }
             const doorOk = tid(px(1, 1, 3)) === "minecraft:wooden_door" && tid(px(1, 2, 3)) === "minecraft:wooden_door";
             const bedOk = bedAt(px(3, 1, 2)) && (bedAt(px(4, 1, 2)) || bedAt(px(2, 1, 2)) || bedAt(px(3, 1, 1)) || bedAt(px(3, 1, 3)));
@@ -190,9 +166,9 @@ function testBuild(player) {
                     const l = e.location;
                     if (l.x < origin.x - 3 || l.x >= origin.x + 10 || l.z < origin.z - 3 || l.z >= origin.z + 10) continue;
                     if (l.y < origin.y - 1 || l.y > origin.y + 5) continue;
-                    try { e.remove(); cleaned++; } catch (e) { noteError("common/base:(コールバック: runTimeout):L193", e); }
+                    try { e.remove(); cleaned++; } catch (e) { noteError("commands/dev-commands:(コールバック: runTimeout):L193", e); }
                 }
-            } catch (e) { noteError("common/base:(コールバック: runTimeout):L195", e); }
+            } catch (e) { noteError("commands/dev-commands:(コールバック: runTimeout):L195", e); }
             msg(tr(player, "§e[BMH 建物テスト]§r 平原の小さな家をロードしました(.mcstructure)", "§e[BMH Build test]§r Loaded the small plains house (.mcstructure)"));
             if (cleaned > 0) msg(tr(player, `§7[BMH 建物テスト]§r 周りのドロップを ${cleaned} 個片付けました`, `§7[BMH Build test]§r Cleared ${cleaned} nearby drops`));
             if (doorOk && bedOk) {
@@ -207,17 +183,17 @@ function testBuild(player) {
                 if (!doorOk) msg(tr(player, "§c[BMH 建物テスト]§r ドアの設置に失敗しました", "§c[BMH Build test]§r Failed to place the door"));
                 if (!bedOk) msg(tr(player, "§c[BMH 建物テスト]§r ベッドの設置に失敗しました", "§c[BMH Build test]§r Failed to place the bed"));
             }
-          } catch (e) { noteError("common/base:(コールバック: runTimeout):L211", e); msg(tr(player, "§c[BMH 建物テスト]§r 設置確認に失敗しました: ", "§c[BMH Build test]§r Placement check failed: ") + e); } }, 115);
-        } catch (e) { noteError("common/base:(コールバック: run):L212", e);
+          } catch (e) { noteError("commands/dev-commands:(コールバック: runTimeout):L211", e); msg(tr(player, "§c[BMH 建物テスト]§r 設置確認に失敗しました: ", "§c[BMH Build test]§r Placement check failed: ") + e); } }, 115);
+        } catch (e) { noteError("commands/dev-commands:(コールバック: run):L212", e);
             msg(tr(player, "§c[BMH 建物テスト]§r structure load に失敗しました: ", "§c[BMH Build test]§r structure load failed: ") + e);
         }
     });
 }
 
 // このファイルの起動時の処理(購読・定期処理)。main.js が決まった順に呼ぶ。
-const DEV_IDS = new Set(["bmh:help", "bmh:village", "bmh:build", "bmh:place", "bmh:supply", "bmh:ids", "bmh:grade", "bmh:cave", "bmh:cleanup", "bmh:wh_list", "bmh:wh_add", "bmh:wh_take", "bmh:wh_clear", "bmh:wh_sort", "bmh:fix"]);
+const DEV_IDS = new Set(["bmh:help", "bmh:village", "bmh:build", "bmh:place", "bmh:supply", "bmh:ids", "bmh:grade", "bmh:cave", "bmh:cleanup", "bmh:wh_list", "bmh:wh_add", "bmh:wh_take", "bmh:wh_clear", "bmh:wh_sort", "bmh:fix", "bmh:perf", "bmh:land"]);
 
-export function init_base() {
+export function init_dev_commands() {
 
 server.system.afterEvents.scriptEventReceive.subscribe((ev) => {
     if (!DEV_IDS.has(ev.id)) return; // 他の bmh: のコマンドは、それぞれの担当が受ける
@@ -237,7 +213,7 @@ server.system.afterEvents.scriptEventReceive.subscribe((ev) => {
         }
         case "bmh:cleanup": {
             startCleanupSweep();
-            try { player.sendMessage(tr(player, "§e[BMH 鉱山]§r 地下の掃除を始めました", "§e[BMH Mine]§r Started cleaning up underground")); } catch (e) { noteError("common/base:(コールバック: subscribe):L238", e); }
+            try { player.sendMessage(tr(player, "§e[BMH 鉱山]§r 地下の掃除を始めました", "§e[BMH Mine]§r Started cleaning up underground")); } catch (e) { noteError("commands/dev-commands:(コールバック: subscribe):L238", e); }
             break;
         }
         case "bmh:cave": {
@@ -255,7 +231,7 @@ server.system.afterEvents.scriptEventReceive.subscribe((ev) => {
                     const lines = (BUILDINGS[biome] || []).map((it) => `${it[0]} ${bldName(player, it[2])}`);
                     player.sendMessage(`${tr(player, "§e[BMH id一覧] ", "§e[BMH id list] ")}${label}§r\n${lines.join("\n")}`);
                 }
-            } catch (e) { noteError("common/base:(コールバック: subscribe):L260", e); }
+            } catch (e) { noteError("commands/dev-commands:(コールバック: subscribe):L260", e); }
             break;
         }
         case "bmh:supply": {
@@ -271,12 +247,34 @@ server.system.afterEvents.scriptEventReceive.subscribe((ev) => {
             try {
                 for (const v of player.dimension.getEntities({ type: "minecraft:villager_v2", location: player.location, maxDistance: 64 })) {
                     if (isBabyV(v)) continue;
-                    try { v.triggerEvent("rvb:post_off"); } catch (e) { noteError("common/base:(コールバック: subscribe):L276", e); }
+                    try { v.triggerEvent("rvb:post_off"); } catch (e) { noteError("commands/dev-commands:(コールバック: subscribe):L276", e); }
                     restoreVanillaSchedule(v);
                     n++;
                 }
-            } catch (e) { noteError("common/base:(コールバック: subscribe):L280", e); }
-            try { player.sendMessage(tr(player, `§e[BMH 修復]§r ${n}人に今の時刻の日課イベントを打ち直しました`, `§e[BMH Repair]§r Re-fired the current routine event for ${n} villagers`)); } catch (e) { noteError("common/base:(コールバック: subscribe):L281", e); }
+            } catch (e) { noteError("commands/dev-commands:(コールバック: subscribe):L280", e); }
+            try { player.sendMessage(tr(player, `§e[BMH 修復]§r ${n}人に今の時刻の日課イベントを打ち直しました`, `§e[BMH Repair]§r Re-fired the current routine event for ${n} villagers`)); } catch (e) { noteError("commands/dev-commands:(コールバック: subscribe):L281", e); }
+            break;
+        }
+        case "bmh:land": {
+            const loc = player.location;
+            const p = plotAt(player.dimension.id, loc.x, loc.y, loc.z);
+            player.sendMessage(p
+                ? tr(player, `§e[BMH 土地]§r 区画 ${p.id} / 街 ${p.town ?? "なし"}${p.i === null ? "" : `(${p.i},${p.j})`} / 範囲 x ${p.x}〜${p.x + LAND_W - 1}, z ${p.z}〜${p.z + LAND_W - 1}, y ${landBottom(p)}〜${landTop(p)} / 持ち主 ${p.owner ?? "なし"}`,
+                    `§e[BMH Land]§r Plot ${p.id} / town ${p.town ?? "none"}${p.i === null ? "" : ` (${p.i},${p.j})`} / x ${p.x}..${p.x + LAND_W - 1}, z ${p.z}..${p.z + LAND_W - 1}, y ${landBottom(p)}..${landTop(p)} / owner ${p.owner ?? "none"}`)
+                : tr(player, "§e[BMH 土地]§r ここは登録された区画ではありません", "§e[BMH Land]§r This is not a registered plot"));
+            break;
+        }
+        case "bmh:perf": {
+            if (ev.message.trim() === "clear") { perfClear(); player.sendMessage(tr(player, "§e[BMH 負荷]§r 数え直します", "§e[BMH Perf]§r Counters cleared")); break; }
+            const rows = perfReport(20);
+            // 動的プロパティ(セーブデータ)の使用量。街(区画整備)のページ数も見る
+            let dpLine = "";
+            try {
+                const ids = server.world.getDynamicPropertyIds();
+                const towns = ids.filter((id) => id.startsWith("bmh:town:")).length;
+                dpLine = "\n" + tr(player, `保存データ: 合計 ${server.world.getDynamicPropertyTotalByteCount()} バイト / キー ${ids.length} 個 / 街 ${towns} 件 / 区画 ${landCount()} 件`, `Saved data: ${server.world.getDynamicPropertyTotalByteCount()} bytes total / ${ids.length} keys / ${towns} towns / ${landCount()} plots`);
+            } catch (e) { noteError("commands/dev-commands:perf:dp", e); }
+            player.sendMessage(tr(player, "§e[BMH 負荷]§r 定期処理の重さ(合計の大きい順)", "§e[BMH Perf]§r Periodic work cost (largest total first)") + "\n" + (rows.length ? rows.map((r) => `${r.name}: ${r.calls}回 平均${r.avgMs.toFixed(2)}ms 最大${r.maxMs}ms 計${r.totalMs}ms`).join("\n") : tr(player, "(まだ記録がありません)", "(nothing recorded yet)")) + dpLine);
             break;
         }
         case "bmh:village":

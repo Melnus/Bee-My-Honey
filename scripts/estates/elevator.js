@@ -3,11 +3,13 @@ import * as server from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 import { getBlockSafe } from "../common/util.js";
 import { CUSTOMS } from "./customs.js";
-import { estCache, estSave, estLive, showFormRetry } from "./estates.js";
-import { reportError } from "../common/base.js";
-import { estateVolumeAt } from "../common/tools.js";
+import { estCache, estSave, estLive } from "./registry.js";
+import { showFormRetry } from "../common/forms.js";
+import { reportError } from "../diag/report.js";
+import { estateVolumeAt } from "./registry.js";
 import { noteError } from "../diag/errors.js";
 import { tr, trW } from "../common/bi.js";
+import { perfWrap } from "../diag/perf.js";
 
 
 
@@ -165,7 +167,7 @@ function stepElevators() {
 // このファイルの起動時の処理(購読・定期処理)。main.js が決まった順に呼ぶ。
 export function init_elevator() {
 
-try { server.system.runInterval(() => { if (elevJobs.size) stepElevators(); }, 2); } catch (e) { noteError("estates/elevator:init_elevator:L166", e); }
+try { server.system.runInterval(perfWrap("elevator.tick", () => { if (elevJobs.size) stepElevators(); }), 2); } catch (e) { noteError("estates/elevator:init_elevator:L166", e); }
 
 try {
     server.world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {

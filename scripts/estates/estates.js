@@ -6,94 +6,32 @@ import { ActionFormData } from "@minecraft/server-ui";
 import { getBlockSafe } from "../common/util.js";
 import { materialsOf, CUSTOMS, rotateCustomEntry, rotPoint } from "./customs.js";
 import { COSTS, BUILDINGS } from "../villages/village-data.js";
-import { villageRecordNear, whRebuildSet, baseBoxList } from "../villages/villages.js";
+import { villageRecordNear, whRebuildSet, baseBoxList } from "../villages/store.js";
 import { whCount, whTake } from "../villages/engine.js";
-import { findOriginBone, reportError } from "../common/base.js";
-import { bmhPools } from "./build-menu.js";
-import { aboveClearGen } from "../common/tools.js";
+import { reportError } from "../diag/report.js";
+import { findOriginBone } from "./origin.js";
 import { gauge } from "./mine.js";
 import { initElevator } from "./elevator.js";
 import { shared } from "../common/state.js";
 import { noteError } from "../diag/errors.js";
 import { prefOn } from "../common/prefs.js";
 import { resolveOrigin } from "./plots.js";
+import { showFormRetry, askYesNo } from "../common/forms.js";
+import { estCache, estLoad, estSave, estLive, estDestroy, estLabel, estReset, estateVolumeAt } from "./registry.js";
 
 
-// ---------- 窓 (server-ui) の共通部品 ----------
-// 作者の判断 (2026-11-25) で server-ui を依存に足し、選択・確認・投票・情報表示には
-// 窓を使えるようにした (CONVENTIONS の 規則を改訂)。タップ直後はクライアントが
-// UserBusy を返しやすいので、少し待って再試行する。
-function waitTicks(n) {
-    return new Promise((res) => {
-        let t = 0;
-        const iv = server.system.runInterval(() => { if (++t >= n) { server.system.clearRun(iv); res(); } }, 1);
-    });
-}
 
-export async function showFormRetry(player, form, tries = 12) {
-    for (let i = 0; i < tries; i++) {
-        try {
-            const r = await form.show(player);
-            if (r && r.cancelationReason === "UserBusy") { await waitTicks(10); continue; }
-            return r;
-        } catch (e) { noteError("estates/estates:showFormRetry:L35", e); return undefined; }
-    }
-    return undefined;
-}
 
-export async function askYesNo(player, title, body) {
-    const form = new ActionFormData().title(title).body(body);
-    form.button(tr(player, "はい", "Yes"));
-    form.button(tr(player, "いいえ", "No"));
-    const res = await showFormRetry(player, form);
-    if (!res || res.canceled || res.selection === undefined) return undefined;
-    return res.selection === 0;
-}
-
+// BMH 本体の「準備プール」を読む関数。build-menu.js が起動時に登録する(estates.js が build-menu.js を import すると循環になるため)。
+let _bmhPools = () => null;
+export function setBmhPoolsProvider(fn) { _bmhPools = fn; }
+function bmhPools() { return _bmhPools(); }
 
 // ---------- 村側の制作物 (配置・素材・登録・保護) ----------
 // Village Library で実証した層テキスト配置を移植したもの。操作はブロック方式の
 // 流儀に寄せ、骨ブロックを原点にプレイヤーの向きで回転して建てる。素材は村の倉庫
 // (登録済みの村が近くにあれば) か、近くのチェストから払う。建物は不動産として
 // getEstates() で BMH に渡す。鉱山のダンジョンと港のワープは /で中身を繋ぐ。
-const EST_IDS_KEY = "rvb:est_ids";
-
-export const estCache = new Map();
-
-let estLoaded = false;
-
-export function estReset() { estCache.clear(); estLoaded = false; }
-
-export function estLoad() {
-    if (estLoaded) return;
-    estLoaded = true;
-    try {
-        const ids = JSON.parse(server.world.getDynamicProperty(EST_IDS_KEY) ?? "[]");
-        for (const id of ids) {
-            const raw = server.world.getDynamicProperty(`rvb:est:${id}`);
-            if (raw) { const r = JSON.parse(raw); estCache.set(r.id, r); }
-        }
-    } catch (e) { noteError("estates/estates:estLoad:L69", e); }
-}
-
-export function estSave(rec) {
-    estCache.set(rec.id, rec);
-    try {
-        server.world.setDynamicProperty(`rvb:est:${rec.id}`, JSON.stringify(rec));
-        server.world.setDynamicProperty(EST_IDS_KEY, JSON.stringify([...estCache.keys()]));
-    } catch (e) { noteError("estates/estates:estSave:L77", e); }
-}
-
-// 登録を消さずに【破棄】にする(null 参照を避けるため。記録は残し、再建は新しいIDで登録する)。
-// 破棄された登録は、保護・クリック判定・鉱山や港の一覧・建物ボーナスには数えない。
-export const estLive = (e) => !!e && e.status !== "destroyed";
-export function estDestroy(rec) {
-    rec.status = "destroyed";
-    rec.destroyedDay = (() => { try { return server.world.getDay(); } catch { return null; } })();
-    delete rec.counters;
-    estSave(rec);
-}
-export const estLabel = (rec, name) => `${name}${estLive(rec) ? "" : "【破棄】"}`;
 
 // 不動産の一覧(BMH が建物ボーナスや鉱山・港の有無を読む)。登録は常に estCache が持つ。
 export function getEstates() {
@@ -949,4 +887,18 @@ export function companyBuildRequest(req, onResult) {
         if (!rec) { done({ ok: false, reason: "build failed", id: entry.id, tag: req.tag ?? null }); return; }
         done({ ok: true, estate: rec.id, id: entry.id, core: rec.core, tag: req.tag ?? null });
     });
+}
+
+// ---------- 位置から不動産・上空の片付け(旧 common/tools.js から移動) ----------
+
+
+// 建物の上に被さっているもの (木の冠など) を空気にする。建築前の地形は記録しない(解体は更地化に一本化)。
+export function* aboveClearGen(dim, ox, topY, oz, w, d, prog) {
+    let n = 0;
+    for (let y = topY; y < topY + 32; y++) for (let x = 0; x < w; x++) for (let z = 0; z < d; z++) {
+        const b = getBlockSafe(dim, { x: ox + x, y, z: oz + z });
+        if (b && !b.isAir) { try { b.setType("minecraft:air"); } catch (e) { noteError("estates/estates:aboveClearGen", e); } }
+        if (++n % 512 === 0) { if (prog) prog.done += 512; yield; }
+    }
+    if (prog) prog.done += n % 512;
 }

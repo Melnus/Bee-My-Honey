@@ -9,7 +9,7 @@ import {
   createEntityAccount, getEntityAccount, saveEntityAccount, deleteEntityAccount,
   valueHoldings, getInterventions, resolveIntervention
 } from "./account.js";
-import { HRMHRM_ID, ensureHrmhrmAccount } from "./hrmhrm.js";
+import { ensureHrmhrmAccount } from "./hrmhrm-account.js";
 import { repayLoansOnWindUp } from "./loan-market.js";
 import { addToPool } from "./facility.js";
 import { getItemBasePriceExact } from "./village-pricing.js";

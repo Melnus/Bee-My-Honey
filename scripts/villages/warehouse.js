@@ -6,10 +6,13 @@ import { VILLAGE_RANGE_XZ } from "../common/config.js";
 import { getBlockSafe } from "../common/util.js";
 import { WAREHOUSE_MATS, rotPos, HOUSE_SIGNS, HOUSE_STAGES, MAT_NAMES } from "./blueprint.js";
 import { LOG_TYPES, cycleOf, dayState, ensurePit, logTypeOf, pitBurst, pitDraw, siteOf, whCount, whGive, whGiveStack, whSlots, whTake, whTotalItems } from "./engine.js";
-import { bellsOf, fieldCycle, isPlant, onDuty, professionOf, villageRecordNear, whCache, whRebuildSet, whSave } from "./villages.js";
-import { reportError } from "../common/base.js";
+import { bellsOf, villageRecordNear, whCache, whRebuildSet, whSave } from "./store.js";
+import { fieldCycle, isPlant } from "./farm.js";
+import { onDuty, professionOf } from "./villager.js";
+import { reportError } from "../diag/report.js";
 import { isBabyV } from "./stock.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ---------- 倉庫の自動整理 ----------
 // 生産物がバラバラに入って「大発狂」になるので、名前付きの品は触らず、
@@ -326,7 +329,7 @@ export function reportVillage(player) {
 // このファイルの起動時の処理(購読・定期処理)。main.js が決まった順に呼ぶ。
 export function init_warehouse() {
 
-server.system.runInterval(() => {
+server.system.runInterval(perfWrap("warehouse.tick", () => {
     const prodDone = new Set(); // 
     const siteCache = new Map();
     for (const p of server.world.getPlayers()) {
@@ -429,5 +432,5 @@ server.system.runInterval(() => {
             }
         }
     }
-}, 600);
+}), 600);
 }

@@ -13,6 +13,7 @@ import { saveCore, loadCore } from "./core-registry.js";
 import { grantStartupFunds } from "./dev-bank.js";
 import { reservedCash } from "./village-demand.js";
 import { buyForEntity, shipToExchange, dailyUpkeep, isTradable, referencePrice, listOffers, getPool } from "./exchange.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // NPC会社 / NPC Companies  (dev/sketch/sketch-npc-companies.md)
@@ -162,9 +163,9 @@ export function npcDaily(day = world.getDay()) {
 }
 
 export function startNpcCompanies() {
-  system.runInterval(() => {
+  system.runInterval(perfWrap("npc-company.tick", () => {
     try { npcDaily(); } catch (e) { console.warn("[BeeMyHoney] npc daily: " + e); }
-  }, 1200 + 40);
+  }), 1200 + 40);
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     if (ev.id !== "bmh:npc") return;
     const target = ev.sourceEntity;

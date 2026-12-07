@@ -2,6 +2,7 @@ import { world, system, BlockPermutation, BlockVolume } from "@minecraft/server"
 import { UG, FLOORS, floorOfY, poolX, genUGFloorChunk, hash3 } from "./ug_gen.js";
 import { ELEVATOR, ELEVATOR_H } from "./elevator_data.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 import { tr } from "../common/bi.js";
 
 // 地下ダンジョンのドライバ。CYBELE v0.0.20 (Melnus) からの移植:
@@ -402,6 +403,7 @@ export function createRun(mine, variant) {
     };
     runs.set(run.key, run);
     saveRuns();
+    ensureDriver(); // 定期処理が止まっていたら始める
     // 生成にはチャンクの読み込みが要る。誰も地下にいない準備中でも生成が進むよう、
     // 箱の範囲に生成用のティッキングエリアを張る (搭乗時に外す)。
     try {
@@ -618,7 +620,9 @@ function pickNext(getMines) {
         if (failed(it.run, it.f, it.cx, it.cz)) { queue.push(it); continue; }
         return it;
     }
-    // 3) 地下にいるプレイヤーの今いる階の周り
+    // 3) 地下にいるプレイヤーの今いる階の周り(ランが1つも無ければ、どのプレイヤーも当てはまらないので調べない)
+    loadRuns();
+    if (runs.size === 0) return null;
     let best = null, bd = Infinity;
     for (const p of world.getAllPlayers()) {
         if (!p.dimension || !isUGDim(p.dimension.id)) continue;
@@ -874,22 +878,54 @@ function* sweepJob(jobs) {
 }
 
 // ドライバ開始 (main.js から getMines を渡して一度だけ呼ぶ)
+// 地下ダンジョンの定期処理は、ランが1つも無い間は動かさない(必要になったら始め、空になったら止める)。
+//   始まる: ランを作ったとき(createRun) / 読み込み時に保存されたランがあるとき / 地下の次元でプレイヤーが入り直したとき
+//   止まる: ランも待機も生成も無く、地下にプレイヤーもいないとき(driverIdle)
+// 普段の遊びではランが作られないので、毎ティックの処理(bmh:perf で全体の約半分だった)がまるごと無くなる。
+let driverMines = null; // 鉱山の一覧を返す関数(startDungeonDriver で受け取る)
+let driverIds = null;   // 動いている定期処理のID。止まっているときは null
+
+export function dungeonActive() { return driverIds !== null; }
+
+function driverIdle() {
+    if (runs.size > 0 || pending.size > 0 || queue.length > 0 || jobRunning) return false;
+    for (const p of world.getAllPlayers()) if (p.dimension && isUGDim(p.dimension.id)) return false;
+    return true;
+}
+
+function stopDriver() {
+    for (const id of driverIds ?? []) { try { system.clearRun(id); } catch (e) { noteError("estates/dungeon:stopDriver", e); } }
+    driverIds = null;
+}
+
+function ensureDriver() {
+    if (driverIds !== null || !driverMines) return;
+    const getMines = driverMines;
+    driverIds = [
+        system.runInterval(perfWrap("dungeon.pick", () => {
+            try {
+                if (!jobRunning) {
+                    const u = pickNext(getMines);
+                    if (u) { jobRunning = true; system.runJob(genJob(u.run, u.f, u.cx, u.cz)); }
+                }
+            } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L885", e); jobRunning = false; report("地下ドライバ", e); }
+        }), 1),
+        system.runInterval(perfWrap("dungeon.arrival", () => { try { arrivalTick(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L887", e); report("地下到着", e); } }), 5),
+        system.runInterval(perfWrap("dungeon.containment", () => { try { containmentTick(getMines); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L888", e); report("封じ込め", e); } }), 2),
+        system.runInterval(perfWrap("dungeon.horde", () => { try { hordeTick(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L889", e); report("horde", e); } }), 100),
+        system.runInterval(perfWrap("dungeon.trigger", () => { try { triggerTick(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L890", e); report("地下トリガー", e); } }), 20),
+        system.runInterval(perfWrap("dungeon.lifecycle", () => { try { lifecycleTick(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L891", e); report("箱の消滅", e); } }), 20),
+        system.runInterval(perfWrap("dungeon.save", () => { try { saveDone(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L891", e); } }), 100),
+        system.runInterval(perfWrap("dungeon.idle", () => { try { if (driverIdle()) stopDriver(); } catch (e) { noteError("estates/dungeon:idle", e); } }), 200)
+    ];
+}
+
 export function startDungeonDriver(getMines) {
     loadRuns();
+    driverMines = getMines;
     try { startCleanupSweep(); } catch (e) { noteError("estates/dungeon:startDungeonDriver:L877", e); } // 過去の残骸は読み込み時に一度掃除する
-    system.runInterval(() => {
-        try {
-            if (!jobRunning) {
-                const u = pickNext(getMines);
-                if (u) { jobRunning = true; system.runJob(genJob(u.run, u.f, u.cx, u.cz)); }
-            }
-        } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L885", e); jobRunning = false; report("地下ドライバ", e); }
-    }, 1);
-    system.runInterval(() => { try { arrivalTick(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L887", e); report("地下到着", e); } }, 5);
-    system.runInterval(() => { try { containmentTick(getMines); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L888", e); report("封じ込め", e); } }, 2);
-    system.runInterval(() => { try { hordeTick(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L889", e); report("horde", e); } }, 100);
-    system.runInterval(() => { try { triggerTick(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L890", e); report("地下トリガー", e); } }, 20);
-    system.runInterval(() => { try { lifecycleTick(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L891", e); report("箱の消滅", e); } }, 20);
-    system.runInterval(() => { try { saveDone(); } catch (e) { noteError("estates/dungeon:(コールバック: runInterval):L891", e); } }, 100);
+    // 地下の次元に入り直したプレイヤーは、ランが無くても封じ込めの対象(止まっていたら再開する)
+    world.afterEvents.playerSpawn.subscribe((ev) => { try { if (ev.player?.dimension && isUGDim(ev.player.dimension.id)) ensureDriver(); } catch (e) { noteError("estates/dungeon:playerSpawn", e); } });
+    if (runs.size > 0) ensureDriver();
 }
 

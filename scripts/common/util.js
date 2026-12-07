@@ -41,3 +41,11 @@ export function groundY(dim, x, z, ref, up = 4, down = 6) {
     }
     return null;
 }
+
+// BlockPermutation → [typeId, states] の保存形式(旧 common/tools.js)
+export function permToData(perm) {
+    let states = {};
+    try { states = perm.getAllStates ? perm.getAllStates() : {}; } catch (e) { noteError("common/util:permToData:L38", e); }
+    // BlockPermutation には typeId が無い(あるのは type.id)。typeId を読むと undefined が記録され、穴埋めが毎回失敗していた。
+    return [perm.type?.id ?? perm.typeId, states];
+}

@@ -1,10 +1,12 @@
 // mine.js — 村・不動産まわりを機能ごとに分けたファイル
 import * as server from "@minecraft/server";
 import { rotPoint, rotVec } from "./customs.js";
-import { pendingOf, isUGDim, boardRun, drawVariant, PICKAXE_TIER, createRun, runsForMine, isAtriumReady, genProgress, annihilateRun, occupantsOf, runAt, atriumRunAt, ARR_Y, variantById } from "./dungeon.js";
-import { askYesNo, estCache, estLoad, estLive } from "./estates.js";
+import { dungeonActive, pendingOf, isUGDim, boardRun, drawVariant, PICKAXE_TIER, createRun, runsForMine, isAtriumReady, genProgress, annihilateRun, occupantsOf, runAt, atriumRunAt, ARR_Y, variantById } from "./dungeon.js";
+import { estCache, estLoad, estLive } from "./registry.js";
+import { askYesNo } from "../common/forms.js";
 import { portTapAt } from "./port.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 import { prefOn } from "../common/prefs.js";
 import { tr, isJa } from "../common/bi.js";
 
@@ -205,7 +207,8 @@ export function caveCommand(player, args) {
 // このファイルの起動時の処理(購読・定期処理)。main.js が決まった順に呼ぶ。
 export function init_mine() {
 
-server.system.runInterval(() => {
+server.system.runInterval(perfWrap("mine.prep", () => {
+    if (!dungeonActive()) return; // 地下ダンジョンの定期処理が止まっている間(ランが無い間)は、準備中の表示も要らない
     try {
         const now = server.system.currentTick;
         for (const [key, pr] of [...preps]) {
@@ -242,7 +245,7 @@ server.system.runInterval(() => {
             }
         }
     } catch (e) { console.warn("[BMH] prep: " + e); }
-}, 10);
+}), 10);
 
 // 鉱山の入口タップ (ツルハシ = 代金、先払い。タップ自体が確認の代わり)
 try {
@@ -266,7 +269,8 @@ try {
     });
 } catch (e) { noteError("estates/mine:init_mine:L258", e); }
 
-server.system.runInterval(() => {
+server.system.runInterval(perfWrap("mine.vote", () => {
+    if (!dungeonActive()) return; // 同上(ランが無ければ、地下の投票も立ち位置の判定も無い)
     try {
         const now = server.system.currentTick;
         for (const [k] of [...returnVotes]) { const vv = returnVotes.get(k); if (vv) resolveReturnVote(k, now > vv.endsAt); }
@@ -289,12 +293,13 @@ server.system.runInterval(() => {
             if (now - trk.since >= 20) { standTrack.delete(p.id); if (DUNGEON_GATE_OPEN) startReturnVote(runHere, p); } // 閉鎖中は投票を始めない
         }
     } catch (e) { console.warn("[BMH] return vote: " + e); }
-}, 10);
+}), 10);
 
 // 視線プロンプト
-server.system.runInterval(() => {
+server.system.runInterval(perfWrap("mine.hint", () => {
     try {
         for (const player of server.world.getAllPlayers()) {
+            if (!prefOn(player, "hint")) continue; // 表示を切っている人には、視線の先を調べない(結果を使わないため)
             let hit;
             try { hit = player.getBlockFromViewDirection({ maxDistance: 6 }); } catch (e) { noteError("estates/mine:(コールバック: runInterval):L290", e); }
             const b = hit?.block;
@@ -307,5 +312,5 @@ server.system.runInterval(() => {
             if (text && prefOn(player, "hint")) { try { player.onScreenDisplay.setActionBar("§b" + text); } catch (e) { noteError("estates/mine:(コールバック: runInterval):L298", e); } }
         }
     } catch (e) { noteError("estates/mine:(コールバック: runInterval):L300", e); }
-}, 5);
+}), 5);
 }

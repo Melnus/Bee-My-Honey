@@ -6,6 +6,7 @@
 import * as server from "@minecraft/server";
 import { noteError } from "../diag/errors.js";
 import { rotateCustomEntry, rotPoint } from "./customs.js";
+import { createPlot, landReset } from "./land.js";
 
 export const PLOT = 40, ROAD = 3, PITCH = PLOT + ROAD;
 const KEY = "bmh:districts";
@@ -19,13 +20,98 @@ const WET = /water|lava|ice|kelp|seagrass|bubble/;
 const PASS = /leaves|_log|_wood|vine|tallgrass|short_grass|tall_grass|fern|flower|dandelion|poppy|sapling|snow_layer|bush|mushroom|lily|reeds|cactus|dead|_stem|wheat|carrots|potatoes|beetroot|torch|rose|peony|lilac|orchid|allium|tulip|daisy|cornflower|bamboo|cocoa|azalea|petals|pitcher|torchflower|wildflowers|moss_carpet|air$/;
 
 let cache = null;
+// 街の記録は、街1件を動的プロパティ1つに入れる(データは「経済 > 街 > 区画」の入れ子。入れ子の単位ごとにキーを分ける)。
+// 区画は街の中に入れる(1つの街で最大3x3の小さな記録で、いつも街ごと読むため)。街が増えても、1つの文字列の上限(32,767バイト)には当たらない。
+//   bmh:town:<街のID> = その街の記録(区画を含む)
+//   bmh:towns         = 街のIDの一覧(作った順。重なり判定などの順番がこれで決まる)
+// 0.7.x までは、全部の街を1つの配列にした bmh:districts だった(0.8の開発版では bmh:districts:2, :3 とページ分け)。
+// 読み込み時に、この古い形が残っていれば、新しい形に書き直して(書けたことを確かめてから)古いキーを消す。
+const TOWN_PREFIX = "bmh:town:", INDEX_KEY = "bmh:towns", LEGACY_KEY = "bmh:districts", MAX_LEGACY_PAGES = 1000;
+const legacyKey = (k) => (k === 1 ? LEGACY_KEY : `${LEGACY_KEY}:${k}`);
+const getDP = (k) => server.world.getDynamicProperty(k);
+const setDP = (k, v) => server.world.setDynamicProperty(k, v);
+
+function readLegacy() {
+    const all = [];
+    for (let k = 1; k <= MAX_LEGACY_PAGES; k++) {
+        const raw = getDP(legacyKey(k));
+        if (typeof raw !== "string") break;
+        all.push(...JSON.parse(raw));
+    }
+    return all;
+}
+
+function migrateLegacy() {
+    const old = readLegacy();
+    if (old.length === 0) return [];
+    old.forEach((D, i) => { if (typeof D.id !== "string") D.id = `m${i}`; });
+    // 街ごとのキー → 確かめる → 一覧のキー → 確かめる → 古いキーを消す、の順。
+    // 一覧のキーは最後に書く(一覧があると「移し終わった」と見なして古い形を読まなくなるため)。確かめられなければ古いキーを残し、次に読むときにやり直す。
+    for (const D of old) setDP(TOWN_PREFIX + D.id, JSON.stringify(D));
+    if (!old.every((D) => typeof getDP(TOWN_PREFIX + D.id) === "string")) return old;
+    setDP(INDEX_KEY, JSON.stringify(old.map((D) => D.id)));
+    if (JSON.parse(getDP(INDEX_KEY) ?? "[]").length !== old.length) { setDP(INDEX_KEY, undefined); return old; }
+    for (let k = 1; k <= MAX_LEGACY_PAGES; k++) {
+        if (typeof getDP(legacyKey(k)) !== "string") break;
+        setDP(legacyKey(k), undefined);
+    }
+    return old;
+}
+
 export function districts() {
     if (cache) return cache;
-    try { cache = JSON.parse(server.world.getDynamicProperty(KEY) ?? "[]"); } catch (e) { noteError("estates/plots:load", e); cache = []; }
+    try {
+        const idx = getDP(INDEX_KEY);
+        if (typeof idx === "string") {
+            const all = [];
+            for (const id of JSON.parse(idx)) {
+                const raw = getDP(TOWN_PREFIX + id);
+                if (typeof raw === "string") all.push(JSON.parse(raw));
+            }
+            cache = all;
+        } else cache = migrateLegacy();
+    } catch (e) { noteError("estates/plots:load", e); cache = []; }
     return cache;
 }
-function saveDistricts() { try { server.world.setDynamicProperty(KEY, JSON.stringify(districts())); } catch (e) { noteError("estates/plots:save", e); } }
-export function plotsReset() { cache = null; }
+
+// 新しい街を足して保存する(その街のキーと、一覧のキーだけを書く)。
+export function addDistrict(D) {
+    const all = districts();
+    all.push(D);
+    try {
+        setDP(TOWN_PREFIX + D.id, JSON.stringify(D));
+        setDP(INDEX_KEY, JSON.stringify(all.map((x) => x.id)));
+    } catch (e) { noteError("estates/plots:save", e); }
+    try { registerTownPlots(D); } catch (e) { noteError("estates/plots:registerTownPlots", e); }
+}
+
+// 街の使える区画を、土地の台帳(land.js)に登録する。同じ区画は二重に作られない(IDが同じなら何もしない)。
+// 区画の位置と高さは、街の記録から決まる(plotMinX / plotMinZ / plots[].y)。戻り値: 新しく作った数
+const LAND_SYNC_KEY = "bmh:land_sync";
+function registerTownPlots(D) {
+    let n = 0;
+    for (const p of D.plots) {
+        if (!p.ok || typeof p.y !== "number") continue;
+        const r = createPlot({ dim: D.dim, x: plotMinX(D, p.i), z: plotMinZ(D, p.j), y: p.y, town: D.id, i: p.i, j: p.j, day: D.day ?? 0 });
+        if (r.ok) { if (r.created) n++; } else noteError(`estates/plots:registerTownPlots ${D.id}(${p.i},${p.j}) ${r.reason}`, new Error(r.reason));
+    }
+    return n;
+}
+
+// すでにある街(0.8より前に作ったもの)の区画を、土地の台帳に一度だけ登録する。途中で止まっても、次の起動でやり直せる(二重には作られない)。
+export function syncLandFromTowns() {
+    if (getDP(LAND_SYNC_KEY) === "1") return 0;
+    let n = 0;
+    for (const D of districts()) n += registerTownPlots(D);
+    setDP(LAND_SYNC_KEY, "1");
+    return n;
+}
+export function plotsReset() { cache = null; landReset(); }
+
+// 街(区画整備)の数の上限。街ごとにキーを分けて保存するので、保存の上限(32,767バイト)には関係なく、遊びとしての上限。
+// サーバーで増やしたいときは、この数字を上げるだけでよい(ブロックを置くたびの道の判定が、街の数だけ回る点だけ気にする)。
+export const MAX_DISTRICTS = 60;
+export function districtsFull() { return districts().length >= MAX_DISTRICTS; }
 
 const sizeOf = (n) => n * PITCH + ROAD;
 const inGrid = (D, x, z) => x >= D.ax && x < D.ax + sizeOf(D.n) && z >= D.az && z < D.az + sizeOf(D.n);
@@ -120,6 +206,7 @@ function taRemove(dim) { try { dim.runCommand(`tickingarea remove ${taName}`); }
 
 // 区画整備の走査(お金はまだ払わない)。Y = 区画の高さ(地面の1つ上)。onDone({ ok, reason?, scan?: { dim, bone, n, ax, az, plots, usable, total } })
 export function scanDistrict(player, bone, n, Y, onDone) {
+    if (districtsFull()) { try { onDone?.({ ok: false, reason: "full" }); } catch (e) { noteError("estates/plots:scan full", e); } return; } // 街が増えすぎ(お金も払わせない)
     const dim = player.dimension;
     const R = sizeOf(n);
     const S = Math.max(0, Math.min(25, Math.floor((SCAN_SPAN - R) / 2 / SHIFT_STEP) * SHIFT_STEP));
@@ -238,6 +325,7 @@ export function buildDistrict(player, scan, onDone) {
         try {
             for (let i = 0; i < 60; i++) yield;
             if (overlapsDistrict(dim.id, ax, az, n)) { result = { ok: false, reason: "overlap" }; throw new Error("overlap"); }
+            if (districtsFull()) { result = { ok: false, reason: "full" }; throw new Error("full"); }
             const ref = (i, j) => plots.find((p) => p.i === i && p.j === j);
             const topOf = (x0, x1, z0, z1, level) => {
                 let t = level;
@@ -281,9 +369,9 @@ export function buildDistrict(player, scan, onDone) {
                 yield;
             }
             const D = { id: `d${Date.now().toString(36)}`, dim: dim.id, ax, az, n, owner: player.name, day: (() => { try { return server.world.getDay(); } catch { return 0; } })(), plots };
-            districts().push(D); saveDistricts();
+            addDistrict(D);
             result = { ok: true, district: D, roads: laid };
-        } catch (e) { if (result.reason !== "overlap") noteError("estates/plots:build", e); }
+        } catch (e) { if (result.reason !== "overlap" && result.reason !== "full") noteError("estates/plots:build", e); }
         taRemove(dim);
         try { onDone?.(result); } catch (e) { noteError("estates/plots:build done", e); }
     })());

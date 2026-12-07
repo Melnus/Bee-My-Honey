@@ -1,17 +1,27 @@
 // build-menu.js — 村・不動産まわりを機能ごとに分けたファイル
 import * as server from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
-import { rotDims, rotPoint, rotateCustomEntry, CUSTOMS } from "./customs.js";
-import { estCache, estLoad, estLive, COMPANY_CUSTOMS, footprintConflicts, askYesNo, baseMaterialsOf, itemNameJa, matsList, matsText, payForBuild, probePay, showFormRetry, startCustomBuild } from "./estates.js";
-import { confirmDemolish, confirmDemolishStruct, estateVolumeAt, openVillageBiomes, openVillageConfirm, structAt } from "../common/tools.js";
-import { villageRecordNear, buildWarehouseFromBone, whCache, bellsOf } from "../villages/villages.js";
+import { rotDims, rotPoint, rotCardinal, rotateCustomEntry, CUSTOMS } from "./customs.js";
+import { setBmhPoolsProvider, aboveClearGen, foundationLayGen, foundationRemoveGen, sweepEntities, COMPANY_CUSTOMS, footprintConflicts, baseMaterialsOf, itemNameJa, matsList, matsText, payForBuild, probePay, startCustomBuild } from "./estates.js";
+import { estateVolumeAt, estCache, estLoad, estLive } from "./registry.js";
+import { askYesNo, showFormRetry } from "../common/forms.js";
+import { confirmDemolish, demolishGen, demolishPrompts } from "./demolish.js";
+import { structAt, structDestroy, structRegAdd } from "./structs.js";
+import { BIOMES, BUILDINGS, COSTS, DOORS } from "../villages/village-data.js";
+import { siteOf } from "../villages/engine.js";
+import { refreshVillages } from "../villages/index.js";
+import { shared } from "../common/state.js";
+import { prefOn } from "../common/prefs.js";
+import { gauge } from "./mine.js";
+import { buildWarehouseFromBone } from "../villages/villages.js";
+import { villageRecordNear, whCache, bellsOf } from "../villages/store.js";
 import { payLandWork, landWorkLevel, buildPoolsDoc, handlePoolPay, handlePoolRefund, boneQuote, payVillageBuild, payVillageRefund, generalBuildQuote, payGeneralBuild } from "../economy/rvb-link.js";
-import { reportError } from "../common/base.js";
+import { reportError } from "../diag/report.js";
 import { DEFAULT_Y, setBlockedProvider, resolveOrigin, scanDistrict, buildDistrict, plotFeeOf, gradeFeeOf, REFUSE_TEXT, REFUSE_TEXT_EN, PITCH } from "./plots.js";
-import { whRebuildSet } from "../villages/villages.js";
+import { whRebuildSet } from "../villages/store.js";
 import { gradeRequest } from "./grade.js";
 import { noteError } from "../diag/errors.js";
-import { tr, customName, isJa } from "../common/bi.js";
+import { tr, customName, isJa, bldName } from "../common/bi.js";
 import { itemLabel } from "../economy/item-names.js";
 
 
@@ -147,7 +157,8 @@ async function openLayoutForm(player, bone) {
     m(tr(player, `§b[BMH]§r ${n}x${n} 区画の走査を始めます (まだお金は払いません)。しばらくお待ちください`, `§b[BMH]§r Scanning ${n}x${n} plots (you have not paid yet). Please wait`));
     scanDistrict(player, bone, n, Y, async (r) => {
         if (!r.ok) {
-            m(r.reason === "inside" ? tr(player, "§c[BMH]§r 既存の区画整備の中です。街を広げるときは、街の外側(となり)に骨ブロックを置いてください", "§c[BMH]§r This is inside an existing plot layout. To expand the town, place the bone block outside it (next to it)")
+            m(r.reason === "full" ? tr(player, "§e[BMH]§r この世界の街は、見渡すかぎり栄えています。これ以上、街は増やせません", "§e[BMH]§r Towns already flourish as far as the eye can see in this world. No more can be built")
+                : r.reason === "inside" ? tr(player, "§c[BMH]§r 既存の区画整備の中です。街を広げるときは、街の外側(となり)に骨ブロックを置いてください", "§c[BMH]§r This is inside an existing plot layout. To expand the town, place the bone block outside it (next to it)")
                 : r.reason === "overlap" ? tr(player, "§c[BMH]§r 既存の区画整備と重なるため、ここでは作れません", "§c[BMH]§r This overlaps an existing plot layout, so it cannot be made here")
                 : r.reason === "noland" ? tr(player, "§c[BMH]§r 水辺や段差ばかりで、使える区画が見つかりませんでした。場所を変えてください", "§c[BMH]§r No usable plots were found (too much water or too many steps). Try another place")
                 : tr(player, "§c[BMH]§r 走査に失敗しました", "§c[BMH]§r The scan failed"));
@@ -164,7 +175,7 @@ async function openLayoutForm(player, bone) {
         m(tr(player, "§b[BMH]§r 区画整備を始めます", "§b[BMH]§r Starting the plot layout"));
         buildDistrict(player, sc, (res2) => {
             if (res2.ok) m(tr(player, `§a[BMH]§r 区画整備ができました。使える区画 ${sc.usable} / ${sc.total}`, `§a[BMH]§r Plot layout done. Usable plots ${sc.usable} / ${sc.total}`));
-            else { payVillageRefund(player, pay.paid); m(tr(player, "§c[BMH]§r 区画整備に失敗したため、費用を返しました", "§c[BMH]§r The plot layout failed, so the fee was refunded")); }
+            else { payVillageRefund(player, pay.paid); m(res2.reason === "full" ? tr(player, "§e[BMH]§r この世界の街は、見渡すかぎり栄えています。これ以上、街は増やせません (費用は返しました)", "§e[BMH]§r Towns already flourish as far as the eye can see in this world. No more can be built (the fee was refunded)") : tr(player, "§c[BMH]§r 区画整備に失敗したため、費用を返しました", "§c[BMH]§r The plot layout failed, so the fee was refunded")); }
         });
     });
 }
@@ -192,6 +203,7 @@ export async function showShortageForm(player, bone, title, mats, probe, label) 
 export function bmhPools() {
     try { const o = buildPoolsDoc(); return o && o.companies ? o : null; } catch (e) { noteError("estates/build-menu:bmhPools:L105", e); return null; }
 }
+setBmhPoolsProvider(bmhPools); // estates.js は build-menu.js を import できないので、読み込み時に渡す
 
 function poolCompanyFor(pools, playerId) {
     for (const id in pools.companies) {
@@ -388,4 +400,178 @@ try {
         }
     });
 } catch (e) { reportError("道具の購読", e); }
+}
+
+// ---------- 村の建物(バニラ村の建物を骨ブロックから建てる)と、その解体(旧 common/tools.js から移動) ----------
+
+// 村ジャンル: バニラ村の建物 (200件) を骨ブロックから建てる。
+// データは Village Library から移植 (BUILDINGS / DOORS / COSTS は village.js)。
+// 建てた建物は不動産レコードにはせず、村の現場スキャンが職業ブロック/ベッドで
+// 検出して登録する (鐘の村でも、村の外でも、同じ仕組み)。
+async function openVillageBiomes(player, bone) {
+    const form = new ActionFormData().title(tr(player, "村の建物", "Village buildings")).body(tr(player, "どの村の建物にしますか", "Which village style?"));
+    for (const [, label] of BIOMES) form.button(bldName(player, label));
+    form.button(tr(player, "戻る", "Back"));
+    const res = await showFormRetry(player, form);
+    if (!res || res.canceled || res.selection === undefined || res.selection === BIOMES.length) return;
+    await openVillageGenres(player, bone, BIOMES[res.selection][0]);
+}
+
+async function openVillageGenres(player, bone, biome) {
+    const list = BUILDINGS[biome] || [];
+    const genres = [];
+    for (const it of list) if (!genres.includes(it[2])) genres.push(it[2]);
+    const form = new ActionFormData().title(bldName(player, BIOMES.find((b) => b[0] === biome)?.[1] || biome));
+    for (const g of genres) form.button(bldName(player, g));
+    form.button(tr(player, "戻る", "Back"));
+    const res = await showFormRetry(player, form);
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection === genres.length) { await openVillageBiomes(player, bone); return; }
+    await openVillageBuildings(player, bone, biome, genres[res.selection]);
+}
+
+async function openVillageBuildings(player, bone, biome, genre) {
+    const list = (BUILDINGS[biome] || []).filter((it) => it[2] === genre);
+    const form = new ActionFormData().title(bldName(player, genre));
+    for (const it of list) form.button(bldName(player, `No.${it[1]} ${it[2]} (${it[3]} x ${it[5]})`));
+    form.button(tr(player, "戻る", "Back"));
+    const res = await showFormRetry(player, form);
+    if (!res || res.canceled || res.selection === undefined) return;
+    if (res.selection === list.length) { await openVillageGenres(player, bone, biome); return; }
+    await openVillageDirection(player, bone, list[res.selection]);
+}
+
+async function openVillageDirection(player, bone, item) {
+    const form = new ActionFormData().title(bldName(player, `${item[2]} No.${item[1]}`)).body(tr(player, "建てる向きを選んでください", "Choose the direction to build"));
+    form.button(tr(player, "戻る", "Back"));
+    for (const d of isJa(player) ? ["北", "東", "南", "西"] : ["North", "East", "South", "West"]) form.button(d);
+    const res = await showFormRetry(player, form);
+    if (!res || res.canceled || res.selection === undefined || res.selection === 0) return;
+    startPreview(player, bone, "struct", { item }, res.selection - 1, bldName(player, `${item[2]} No.${item[1]}`));
+}
+
+async function openVillageConfirm(player, bone, item, rot) {
+    const dim = player.dimension;
+    const mats = COSTS[item[0]] || {};
+    const probe = probePay(dim, bone, mats);
+    const mode = await choosePayment(player, bone, bldName(player, `${item[2]} No.${item[1]}`), mats, probe);
+    if (mode === "money") {
+        const pm = payGeneralBuild(player, mats);
+        if (!pm.ok) { try { player.sendMessage(tr(player, `§c[BMH]§r お金が足りません (必要 ${pm.need ?? "?"} E)`, `§c[BMH]§r Not enough money (need ${pm.need ?? "?"} E)`)); } catch (e) { noteError("estates/build-menu:openVillageConfirm:money", e); } return; }
+        try { player.sendMessage(tr(player, `§e[BMH]§r ${pm.paid} E(割増)で建てます`, `§e[BMH]§r Building for ${pm.paid} E (markup)`)); } catch (e) { noteError("estates/build-menu:openVillageConfirm:money2", e); }
+        buildVillageStruct(player, bone, item, rot);
+        return;
+    }
+    if (mode !== "mats") return;
+    const ok = await askYesNo(player, bldName(player, `${item[2]} No.${item[1]}`), tr(player, `必要素材:\n${matsList(mats)}\n\n支払い: ${probe.source === "village" ? "村の倉庫" : "近くのチェスト"}\nこの内容で建てますか？`, `Materials needed:\n${matsList(mats, 15, "en")}\n\nPaid from: ${probe.source === "village" ? "the village warehouse" : "nearby chests"}\nBuild with this?`));
+    if (ok !== true) return;
+    const pay = payForBuild(dim, bone, mats);
+    if (!pay.ok) { try { player.sendMessage(tr(player, `§c[BMH]§r 素材が足りなくなりました: ${matsList(pay.lackMats || {}, 5)}`, `§c[BMH]§r Ran out of materials: ${matsList(pay.lackMats || {}, 5, "en")}`)); } catch (e) { noteError("estates/build-menu:openVillageConfirm:L222", e); } return; }
+    buildVillageStruct(player, bone, item, rot);
+}
+
+function refreshVillageScan(dim, nearLoc) {
+    const rec = villageRecordNear(dim, nearLoc, 64);
+    if (!rec) return;
+    rec.site = undefined;
+    try { siteOf(dim, rec); } catch (e) { noteError("estates/build-menu:refreshVillageScan:L230", e); }
+    refreshVillages();
+}
+
+async function confirmDemolishStruct(player, s) {
+    if (demolishPrompts.has(player.id)) return;
+    demolishPrompts.add(player.id);
+    try {
+        const msg = (m) => { try { player.sendMessage(m); } catch (e) { noteError("estates/build-menu:msg:L297", e); } };
+        const ok = await askYesNo(player, tr(player, "建物を壊す", "Demolish building"), tr(player, `「${bldName(player, s.label)}」を更地に戻します。よろしいですか？`, `"${bldName(player, s.label)}" will be cleared back to bare land. Proceed?`));
+        if (ok !== true) return;
+        const dim = server.world.getDimension(s.dim);
+        shared.activeJobs++;
+        const state = { done: false };
+        server.system.runJob((function* () { yield* demolishGen(dim, { ox: s.ox, oy: s.oy, oz: s.oz, w: s.w, h: s.h, d: s.d, depth: 0 }); state.done = true; })());
+        const iv = server.system.runInterval(() => {
+            if (!state.done) return;
+            server.system.clearRun(iv);
+            shared.activeJobs--;
+            try {
+                const items = dim.getEntities({ type: "minecraft:item", location: { x: s.ox + s.w / 2, y: s.oy + s.h / 2, z: s.oz + s.d / 2 }, maxDistance: Math.max(s.w, s.d) });
+                for (const it of items) {
+                    const l = it.location;
+                    if (l.x >= s.ox && l.x < s.ox + s.w && l.z >= s.oz && l.z < s.oz + s.d && l.y >= s.oy - 1 && l.y < s.oy + s.h) { try { it.remove(); } catch (e) { noteError("estates/build-menu:(コールバック: runInterval):L312", e); } }
+                }
+            } catch (e) { noteError("estates/build-menu:(コールバック: runInterval):L314", e); }
+            structDestroy(s);
+            refreshVillageScan(dim, { x: s.ox, y: s.oy, z: s.oz });
+            msg(tr(player, `§e[BMH]§r 「${bldName(player, s.label)}」を更地に戻しました`, `§e[BMH]§r "${bldName(player, s.label)}" was cleared`));
+        }, 10);
+    } finally { demolishPrompts.delete(player.id); }
+}
+
+function buildVillageStruct(player, bone, item, rot) {
+    const dim = player.dimension;
+    const [id, , label, bw, bh, bd] = item;
+    const [w, d] = rotDims(bw, bd, rot);
+    const origin = { x: bone.x, y: bone.y, z: bone.z };
+    shared.activeJobs++;
+    const state = { done: false, error: null };
+    const prog = { done: 0, total: w * 32 * d + 2 * w * d + 1 };
+    const doorXZ = new Set((DOORS[id] || []).map(([dx, , dz]) => { const [rx, rz] = rotPoint(dx, dz, bw, bd, rot); return rx + "," + rz; }));
+    const done = () => {
+        // 中の物 (ドアがアイテム化した分など) を片付ける
+        try {
+            const center = { x: origin.x + w / 2, y: origin.y + 1, z: origin.z + d / 2 };
+            for (const e of dim.getEntities({ location: center, maxDistance: Math.hypot(w, d) / 2 + 3 })) {
+                if (e.typeId !== "minecraft:item") continue;
+                const l = e.location;
+                if (l.x < origin.x - 2 || l.x >= origin.x + w + 2 || l.z < origin.z - 2 || l.z >= origin.z + d + 2) continue;
+                if (l.y < origin.y - 1 || l.y > origin.y + bh + 2) continue;
+                try { e.remove(); } catch (e) { noteError("estates/build-menu:done:L342", e); }
+            }
+        } catch (e) { noteError("estates/build-menu:done:L344", e); }
+        // ドアは構造物ロードでアイテム化して落ちるため、DOORS の位置へ付け直す
+        let doorFail = 0;
+        for (const [dx, dy, dz, type, facing, hinge, open] of (DOORS[id] || [])) {
+            const [rx, rz] = rotPoint(dx, dz, bw, bd, rot);
+            const lx = origin.x + rx, ly = origin.y + dy, lz = origin.z + rz;
+            const rf = rotCardinal(facing, rot);
+            const full = `setblock ${lx} ${ly} ${lz} ${type} ["minecraft:cardinal_direction"="${rf}","door_hinge_bit"=${hinge ? "true" : "false"},"open_bit"=${open ? "true" : "false"}]`;
+            const lite = `setblock ${lx} ${ly} ${lz} ${type} ["minecraft:cardinal_direction"="${rf}"]`;
+            let okDoor = false;
+            try { dim.runCommand(full); okDoor = true; } catch (e) { noteError("estates/build-menu:done:L354", e); }
+            if (!okDoor) { try { dim.runCommand(lite); okDoor = true; } catch (e) { noteError("estates/build-menu:done:L355", e); } }
+            if (!okDoor) doorFail++;
+        }
+        if (doorFail > 0) reportError("村の建物のドア付け直し", new Error(`${doorFail}件失敗`), player);
+        structRegAdd({ id, dim: dim.id, ox: origin.x, oy: origin.y, oz: origin.z, rot, w, h: bh, d, label: `${label} No.${item[1]}` });
+        refreshVillageScan(dim, origin);
+        shared.activeJobs--;
+        try { player.sendMessage(tr(player, `§a[BMH]§r ${label} No.${item[1]} を建てました (${w} x ${bh} x ${d})`, `§a[BMH]§r Built ${bldName(player, label)} No.${item[1]} (${w} x ${bh} x ${d})`)); } catch (e) { noteError("estates/build-menu:done:L362", e); }
+    };
+    // 手筈: 土台を展開 → 寄せる → 土台撤去 → ロード → 上空の片付け
+    server.system.runJob((function* () {
+        try {
+            yield* foundationLayGen(dim, origin, w, d, prog);
+            sweepEntities(dim, origin, w, bh, d);
+            try { player.sendMessage(tr(player, `§e[BMH]§r 土台 (${w}x${d}) を敷きました`, `§e[BMH]§r Laid the foundation (${w}x${d})`)); } catch (e) { noteError("estates/build-menu:(コールバック: ?):L371", e); }
+            yield* foundationRemoveGen(dim, origin, w, d, prog);
+            sweepEntities(dim, origin, w, bh, d);
+            try { dim.runCommand(`structure load ${id} ${origin.x} ${origin.y} ${origin.z}` + (rot ? ` ${rot * 90}_degrees` : "")); } catch (e) { noteError("estates/build-menu:(コールバック: ?):L375", e); state.error = e; }
+            if (!state.error) {
+                prog.done += 1;
+                yield* aboveClearGen(dim, origin.x, origin.y + bh, origin.z, w, d, prog);
+            }
+        } catch (e) { noteError("estates/build-menu:(コールバック: ?):L381", e); state.error = e; }
+        state.done = true;
+    })());
+    const iv = server.system.runInterval(() => {
+        if (!state.done) {
+            const pct = Math.max(0, Math.min(100, Math.floor(prog.done * 100 / Math.max(1, prog.total))));
+            try { if (prefOn(player, "progress")) player.onScreenDisplay.setActionBar(tr(player, `§e「${label} No.${item[1]}」を建てています… ${gauge(pct)} ${pct}%`, `§eBuilding "${bldName(player, label)} No.${item[1]}"... ${gauge(pct)} ${pct}%`)); } catch (e) { noteError("estates/build-menu:(コールバック: runInterval):L386", e); }
+            return;
+        }
+        server.system.clearRun(iv);
+        try { player.onScreenDisplay.setActionBar(""); } catch (e) { noteError("estates/build-menu:(コールバック: runInterval):L390", e); }
+        if (state.error) { shared.activeJobs--; reportError("村の建物のロード", state.error, player); return; }
+        try { done(); } catch (e) { shared.activeJobs--; reportError("村の建物の仕上げ", e, player); }
+    }, 10);
 }

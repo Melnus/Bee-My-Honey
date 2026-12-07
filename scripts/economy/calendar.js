@@ -1,6 +1,7 @@
 import * as mc from "@minecraft/server";
 import { listCores } from "./core-registry.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 女王歴 / Queen's Calendar  (作者の方針 2026-11-06)
@@ -181,10 +182,10 @@ export function startCalendar() {
       for (const l of calendarReport()) (src && typeof src.sendMessage === "function") ? src.sendMessage(l) : console.warn("[BeeMyHoney] " + l);
     } catch (e) { console.warn("[BeeMyHoney] bmh:calendar: " + e); }
   });
-  mc.system.runInterval(() => {
+  mc.system.runInterval(perfWrap("calendar.players", () => {
     try { patrolHero(mc.world.getAllPlayers()); } catch (e) { console.warn("[BeeMyHoney] calendar hero: " + e); }
-  }, 100);
-  mc.system.runInterval(() => {
+  }), 100);
+  mc.system.runInterval(perfWrap("calendar.minute", () => {
     try { patrolVillagers(); } catch (e) { console.warn("[BeeMyHoney] calendar villagers: " + e); }
-  }, 1200);
+  }), 1200);
 }

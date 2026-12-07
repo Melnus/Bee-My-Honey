@@ -4,10 +4,7 @@ import { world, system } from "@minecraft/server";
 import { CURRENCIES, STOCKS, COMMODITIES, FUTURES, MARKET_PATTERNS } from "../data/market-data.js";
 import { getLang, t } from "../i18n/lang.js";
 import { STR } from "../i18n/strings.js";
-import { applyBankInterest } from "./bank.js";
-import { applyLoanBilling } from "./loan.js";
-import { applyCardBilling, applyMailOrderPrimeBilling } from "./mail-order.js";
-import { applyInsuranceBilling } from "./insurance.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 需要圧力システム / Demand Pressure
@@ -29,6 +26,11 @@ const MAX_DEMAND_PRESSURE = 0.6; // 需要圧力による価格変動幅を±60%
 function demandPropertyKey(category, key) {
   return `demand_${category}_${key}`;
 }
+
+// 週次の引き落とし。bank / loan / mail-order / insurance がこのファイルの価格を読むので、こちらから import すると循環になる。
+// 呼ぶ関数と順番は main.js が setWeeklyBillings で渡す(check_wiring が確認する)。
+let weeklyBillings = [];
+export function setWeeklyBillings(list) { weeklyBillings = list; }
 
 export function getDemandPressure(category, key) {
   return world.getDynamicProperty(demandPropertyKey(category, key)) ?? 0;
@@ -268,7 +270,7 @@ export function broadcastWeeklyNews() {
 // 週替わりの経済リセット（相場シード再生成・銀行利子付与・ニュース配信）を
 // 開始するインターバルループ。main.js の起動時に一度だけ呼び出す。
 export function startWeeklyMarketCycle() {
-  system.runInterval(() => {
+  system.runInterval(perfWrap("market.tick", () => {
   const day = getCurrentCycleDay();
   const lastDay = world.getDynamicProperty("last_checked_day") ?? 0;
 
@@ -300,18 +302,14 @@ export function startWeeklyMarketCycle() {
     for (const k of Object.keys(FUTURES)) {
       world.setDynamicProperty(`futures_seed_${k}`, Math.random() * 10);
     }
-    applyBankInterest();
-    // ローン返済・カードのリボ払い・保険料の週次引き落としも経済リセットに合わせて処理する
-    applyLoanBilling();
-    applyCardBilling();
-    applyMailOrderPrimeBilling();
-    applyInsuranceBilling();
+    // 銀行の利息・ローン返済・カードのリボ払い・保険料の週次引き落としも経済リセットに合わせて処理する(順番は main.js が決める)
+    for (const billing of weeklyBillings) billing();
     broadcastWeeklyNews();
   }
   world.setDynamicProperty("last_checked_day", day);
   // インフレ指数: 終わった週があれば反映する(未処理の週が無ければ何もしない。寝て日付が飛んでも追いつく)
   updatePriceIndex();
-  }, 1200);
+  }), 1200);
 }
 
 

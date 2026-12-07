@@ -2,9 +2,10 @@
 import * as server from "@minecraft/server";
 import { VILLAGE_RANGE_XZ, VILLAGE_RANGE_Y } from "../common/config.js";
 import { getBlockSafe, groundY } from "../common/util.js";
-import { whSave } from "./villages.js";
-import { estCache, estLoad, estLive } from "../estates/estates.js";
+import { whSave } from "./store.js";
+import { estCache, estLoad, estLive } from "../estates/registry.js";
 import { noteError } from "../diag/errors.js";
+import { perfTime } from "../diag/perf.js";
 
 // ---------- 職業エンジン ----------
 // 作者の職業仕様(2026-11-09)。生産・変換は全部「台帳とチェストの出し入れ」で
@@ -237,7 +238,7 @@ function scoreCells(dim, bx, by, bz, yLo, yHi) {
 // 4 チャンクで、読み込まれるのはプレイヤーから約 64〜80 マスまで。
 // 80 を超えると未読込チャンクを走査して静かに取りこぼすだけになる。
 
-export function scanSite(dim, rec) {
+function scanSiteRaw(dim, rec) {
     let day = 0;
     try { day = server.world.getDay(); } catch (e) { noteError("villages/engine:scanSite:L241", e); }
     const site = { day, jobs: {}, field: [], water: null, logs: [], logType: null };
@@ -351,6 +352,9 @@ export function scanSite(dim, rec) {
     whSave(rec);
     return site;
 }
+
+// 村の周りの現場(畑・水・職業ブロック・ベッド・門)を数え直す。1日1回、村ごとに走る重い処理なので bmh:perf で測る。
+export function scanSite(dim, rec) { return perfTime("villages.scanSite", () => scanSiteRaw(dim, rec)); }
 
 export function siteOf(dim, rec) {
     let day = 0;

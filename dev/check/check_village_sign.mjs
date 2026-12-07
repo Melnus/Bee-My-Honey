@@ -27,12 +27,13 @@ register("data:text/javascript," + encodeURIComponent(
 const imp = (rel) => import(pathToFileURL(path.join(root, rel)).href);
 const BP = await imp("villages/blueprint.js");
 const V = await imp("villages/villages.js");
+const Store = await imp("villages/store.js");
 const W = await imp("villages/warehouse.js");
 let errors = 0;
 const ok = (c, m) => { if (!c) { errors++; console.log("NG  " + m); } };
 for (const rot of [0, 1, 2, 3]) {
   const rec = { id: "wh_t" + rot, dim: "overworld", house: { ox: 100, oy: 64, oz: 200, rot } };
-  V.whCache.set(rec.id, rec);
+  Store.whCache.set(rec.id, rec);
   const [dx, dy, dz] = BP.rotPos(BP.HOUSE_SIGNS[3], rot);
   const at = { x: 100 + dx, y: 64 + dy, z: 200 + dz };
   ok(W.questSignVillage("overworld", at)?.id === rec.id, `rot${rot}: クエスト看板の位置で村が見つかる`);
@@ -41,7 +42,7 @@ for (const rot of [0, 1, 2, 3]) {
     ok(W.questSignVillage("overworld", { x: 100 + ex, y: 64 + ey, z: 200 + ez }) === null, `rot${rot}: ほかの3枚(${i})では開かない`);
   }
   ok(W.questSignVillage("nether", at) === null, `rot${rot}: 別の次元では見つからない`);
-  V.whCache.delete(rec.id);
+  Store.whCache.delete(rec.id);
 }
 if (errors) { console.log(`NG  ${errors}件`); process.exit(1); }
 console.log("OK  クエスト看板の位置");

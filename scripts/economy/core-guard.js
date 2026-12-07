@@ -16,6 +16,7 @@ import { detectRegion } from "../data/village-regions.js";
 import { scanJobBlocks, recordJobs, needsJobScan } from "./village-jobs.js";
 import { startRegister, openCoreMenu, countNearby, broadcast } from "../ui/core-menu.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // コアブロックの固定とイベント / Core Block Guard  (dev/corporate-template-spec.md 第3章)
@@ -170,9 +171,9 @@ export function startCoreGuard() {
     }
   });
 
-  system.runInterval(() => {
+  system.runInterval(perfWrap("core-guard.patrol", () => {
     try { patrol(); } catch (e) { console.warn("[BeeMyHoney] core patrol: " + e); }
-  }, PATROL_TICKS);
+  }), PATROL_TICKS);
 
   // 事故(データ欠損)の通知は、読み込みが終わってから
   system.runTimeout(() => {

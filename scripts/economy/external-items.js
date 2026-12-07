@@ -6,6 +6,7 @@ import { getItemBasePriceExact, MARGIN } from "./village-pricing.js";
 import { prettyName } from "../data/item-names-extra.js";
 import { autoRecipe, vanillaNameJa, isAutoExcluded } from "../data/vanilla-auto.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 外部アドオンの品目 / External Add-on Items  (2026-11-05 作者の方針)
@@ -227,7 +228,7 @@ export function startExternalItems() {
   system.run(() => {
     try { scanExternal(); verifyExternal(); } catch (e) { console.warn("[BeeMyHoney] ext scan: " + e); }
   });
-  system.runInterval(() => { try { scanExternal(); verifyExternal(); } catch (e) { console.warn("[BeeMyHoney] ext check: " + e); } }, 12000);
+  system.runInterval(perfWrap("external-items.tick", () => { try { scanExternal(); verifyExternal(); } catch (e) { console.warn("[BeeMyHoney] ext check: " + e); } }), 12000);
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     if (ev.id !== "bmh:ext" || ev.sourceEntity?.typeId !== "minecraft:player") return;
     try { externalCommand(ev.sourceEntity, ev.message); } catch (e) { console.warn("[BeeMyHoney] bmh:ext: " + e); }

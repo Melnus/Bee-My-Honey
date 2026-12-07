@@ -27,6 +27,7 @@ register("data:text/javascript," + encodeURIComponent(
 const imp = (rel) => import(pathToFileURL(path.join(root, rel)).href);
 const BP = await imp("villages/blueprint.js");
 const V = await imp("villages/villages.js");
+const Store = await imp("villages/store.js");
 const W = await imp("villages/warehouse.js");
 
 const STRM = await imp("i18n/strings.js");
@@ -40,21 +41,21 @@ const msgs = [];
 const player = { id: "p1", name: "t", dimension: dim, sendMessage: (m) => msgs.push(m), getDynamicProperty: () => undefined, setDynamicProperty() {} };
 const mk = (extra = {}) => ({ id: "wh_k", dim: "overworld", bell: [100, 64, 100], bells: [[100, 64, 100]], blocks: [], slots: 0, placed: true, house: { ox: 96, oy: 64, oz: 96, rot: 0, stage: 5 }, ...extra });
 const core = (x) => ({ dimId: "overworld", x, y: 64, z: 100 });
-const reset = (rec) => { V.whCache.clear(); V.whCache.set(rec.id, rec); };
+const reset = (rec) => { Store.whCache.clear(); Store.whCache.set(rec.id, rec); };
 const nv = (n) => { villagers = Array.from({ length: n }, (_, i) => ({ id: "v" + i })); };
 
 // 1) 既存の村の近くの新しい鐘: 村人0人 -> 断る。鐘は増えない
 let rec = mk(); reset(rec); nv(0);
 ok(V.requestWarehouse(player, core(120)) === "refused", "村人0人: 断る");
-ok(V.bellsOf(rec).length === 1, "村人0人: 既存の村に鐘を足さない");
+ok(Store.bellsOf(rec).length === 1, "村人0人: 既存の村に鐘を足さない");
 // 2) 検知だけの村: 村人1人 -> 断る。鐘は増えない
 rec = mk({ detectOnly: true, placed: false, house: undefined }); reset(rec); nv(1);
 ok(V.requestWarehouse(player, core(120)) === "refused", "村人1人: 断る");
-ok(V.bellsOf(rec).length === 1, "検知だけの村: 村人が足りないとき鐘を足さない");
+ok(Store.bellsOf(rec).length === 1, "検知だけの村: 村人が足りないとき鐘を足さない");
 // 3) 既存の村の近くの新しい鐘: 村人2人 -> 同じ村として統合
 rec = mk(); reset(rec); nv(2);
 ok(V.requestWarehouse(player, core(120)) === "merged", "村人2人: 近くの村へ統合");
-ok(V.bellsOf(rec).length === 2, "村人2人: 鐘が足される");
+ok(Store.bellsOf(rec).length === 2, "村人2人: 鐘が足される");
 // 4) すでに契約済みの鐘 -> 断る
 rec = mk(); reset(rec); nv(3);
 ok(V.requestWarehouse(player, core(100)) === "refused", "契約済みの鐘: 断る");

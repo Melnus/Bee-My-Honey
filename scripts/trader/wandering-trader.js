@@ -2,6 +2,7 @@ import { system } from "@minecraft/server";
 import { getLang, t } from "../i18n/lang.js";
 import { STR } from "../i18n/strings.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 巣箱インタラクト判定 / 行商人召喚
@@ -154,7 +155,7 @@ export function summonWanderingTrader(player, block) {
 // 0.5秒(10tick)ごとに係留中の行商人をチェックし、鈍足を付け直して、離れすぎていたら召喚地点へ引き戻す。
 // main.js の起動時に一度だけ呼び出す。
 export function startTraderTetherLoop() {
-  system.runInterval(() => {
+  system.runInterval(perfWrap("trader.tether", () => {
   for (let i = TETHERED_TRADERS.length - 1; i >= 0; i--) {
     const tethered = TETHERED_TRADERS[i];
     if (!tethered.entity || !tethered.entity.isValid) {
@@ -175,7 +176,7 @@ export function startTraderTetherLoop() {
       TETHERED_TRADERS.splice(i, 1);
     }
   }
-  }, 10);
+  }), 10);
 }
 
 

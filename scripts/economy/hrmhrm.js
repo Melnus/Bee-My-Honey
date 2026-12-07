@@ -12,7 +12,10 @@ import { emptyWeekRecord, runManagement, finalizeWeek } from "./entity-ops.js";
 import { processFundingRequests, formatDevBankReport } from "./dev-bank.js";
 import { settlePool, formatPoolReport, settleStockFor } from "./facility.js";
 import { settleVillageStock } from "./village-demand.js";
+import { HRMHRM_ID, HRMHRM_INITIAL, ensureHrmhrmAccount } from "./hrmhrm-account.js";
+export { HRMHRM_ID, HRMHRM_INITIAL, ensureHrmhrmAccount }; // 従来どおり hrmhrm.js からも読める
 import { settleEntityLoans, expireRequests } from "./loan-market.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // HRMHRMの会計と週次の運用 / HRMHRM Accounting & Weekly Run  (dev/hrmhrm-accounting.md, dev/development-bank.md)
@@ -36,11 +39,6 @@ import { settleEntityLoans, expireRequests } from "./loan-market.js";
 //   → 精算不能の介入の判定(3週超: 村は人口0で登録解除・人口ありで介入。法人は介入)
 // ==========================================
 
-export const HRMHRM_ID = "hrmhrm";
-export const HRMHRM_INITIAL = {
-  cashBase: 40000,
-  holdings: { gold_ingot: 50000, diamond: 20000 } // 個数(ベース価格で金約2.7万E・ダイヤ約3万E相当)
-};
 const REVENUE_OUT = ["mail_order", "prime_fee", "insurance", "labor_compensation", "labor_penalty", "card_payment", "core_fee", "transfer_fee"];
 const EXPENSE_IN = ["quest_wage", "dispatch_margin", "hire_bonus", "bank_interest", "dividend"];
 const MAX_CATCH_UP_WEEKS = 52;
@@ -49,15 +47,6 @@ function sumOf(map, keys) {
   let s = 0;
   for (const k of keys) s += map[k] ?? 0;
   return s;
-}
-
-export function ensureHrmhrmAccount() {
-  const existing = getEntityAccount(HRMHRM_ID);
-  if (existing) return existing;
-  return createEntityAccount({
-    id: HRMHRM_ID, type: "hrmhrm", name: { ja: "HRMHRM Partners HLD", en: "HRMHRM Partners HLD" },
-    cash: Math.round(scaleE(HRMHRM_INITIAL.cashBase)), holdings: { ...HRMHRM_INITIAL.holdings }
-  });
 }
 
 // 1週ぶんの台帳から、現金・債権・負債を更新して週次の記録を返す(まだ保存しない)。
@@ -223,9 +212,9 @@ export function startHrmhrm() {
   system.run(() => {
     try { ensureHrmhrmAccount(); } catch (e) { console.warn("[BeeMyHoney] hrmhrm init: " + e); }
   });
-  system.runInterval(() => {
+  system.runInterval(perfWrap("hrmhrm.tick", () => {
     try { runHrmhrmWeekly(); } catch (e) { console.warn("[BeeMyHoney] hrmhrm weekly: " + e); }
-  }, 1200);
+  }), 1200);
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     if (ev.id !== "bmh:account") return;
     const arg = ev.message.trim();

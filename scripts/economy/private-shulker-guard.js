@@ -6,6 +6,7 @@ import {
   isShulkerType, DANGER, ENTITY_DANGER, scanDanger, getBindingAt, listBindings, releaseBinding, touchSeen, takeLostNotice, peekLostNotice, patrolBindings, releaseAbsent
 } from "./private-shulker.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 専用シュルカーの保護とイベント / Private Shulker Guard  (コアブロック core-guard.js と同じ作り)
@@ -150,8 +151,8 @@ export function startPrivateShulker() {
     const kept = keepUnbound(all);
     if (kept.length !== all.length) ev.setImpactedBlocks(kept);
   });
-  system.runInterval(() => { try { sweep(); } catch (e) { console.warn("[BeeMyHoney] private shulker sweep: " + e); } }, SWEEP_TICKS);
-  system.runInterval(() => { try { patrol(); } catch (e) { console.warn("[BeeMyHoney] private shulker patrol: " + e); } }, PATROL_TICKS);
+  system.runInterval(perfWrap("shulker.sweep", () => { try { sweep(); } catch (e) { console.warn("[BeeMyHoney] private shulker sweep: " + e); } }), SWEEP_TICKS);
+  system.runInterval(perfWrap("shulker.patrol", () => { try { patrol(); } catch (e) { console.warn("[BeeMyHoney] private shulker patrol: " + e); } }), PATROL_TICKS);
 
   world.afterEvents.playerSpawn.subscribe((ev) => {
     if (!ev.initialSpawn) return;

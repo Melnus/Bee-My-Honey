@@ -17,6 +17,7 @@ import { getPrivateShulkerBlock, depositToPrivateShulker } from "./private-shulk
 import { stackKey, makeStacks, isStaleStack } from "./variant-items.js";
 import { variantName, bookKey } from "../data/variant-items-data.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 取引所 / Exchange  (dev/exchange-spec.md。0.5.6 の土台。UI・入口の置き換えは次)
@@ -707,9 +708,9 @@ export function startExchange() {
     if (!ev.initialSpawn) return;
     try { claimProceeds(ev.player); } catch (e) { console.warn("[BeeMyHoney] exchange spawn: " + e); }
   });
-  system.runInterval(() => {
+  system.runInterval(perfWrap("exchange.tick", () => {
     try { dailyUpkeep(); } catch (e) { console.warn("[BeeMyHoney] exchange upkeep: " + e); }
-  }, 1200);
+  }), 1200);
   system.afterEvents.scriptEventReceive.subscribe((ev) => {
     if (ev.id !== "bmh:exchange" || ev.sourceEntity?.typeId !== "minecraft:player") return;
     try { adminCommand(ev.sourceEntity, ev.message); } catch (e) { console.warn("[BeeMyHoney] bmh:exchange: " + e); }

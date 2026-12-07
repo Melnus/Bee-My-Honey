@@ -5,13 +5,13 @@ import { setRvbProvider } from "../economy/rvb-bridge.js";
 import { getVillages, questSignAt, init_villages_index } from "../villages/index.js";
 import { takeFromVillage } from "../villages/stock.js";
 import { getEstates, getCatalog, companyBuildRequest } from "../estates/index.js";
-import { init_base } from "./base.js";
+import { init_dev_commands } from "../commands/dev-commands.js";
 import { init_villages, requestWarehouse } from "../villages/villages.js";
 import { init_warehouse } from "../villages/warehouse.js";
 import { init_mine } from "../estates/mine.js";
 import { init_port } from "../estates/port.js";
 import { init_elevator } from "../estates/elevator.js";
-import { init_tools } from "./tools.js";
+import { init_estate_boot } from "../estates/boot.js";
 import { init_build_menu } from "../estates/build-menu.js";
 import { noteError } from "../diag/errors.js";
 import { onWorldReady } from "./ready.js";
@@ -29,12 +29,12 @@ for (const k of ["rvb:villages", "rvb:estates", "rvb:catalog", "rvb:version", "r
 }
 });
 
-init_base();
+init_dev_commands();
 init_villages_index();
 init_villages();
 init_warehouse();
 init_mine();
 init_port();
 init_elevator();
-init_tools();
+init_estate_boot();
 init_build_menu();

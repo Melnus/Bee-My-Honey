@@ -13,7 +13,7 @@ let errors = 0;
 const eq = (a, b, m) => { if (a !== b) { console.log(`NG  ${m}: ${a} vs ${b}`); errors++; } };
 const root = path.resolve(process.argv[2] ?? "scripts");
 const { CUSTOMS } = await import(pathToFileURL(path.join(root, "data/customs/index.js")).href);
-const src = (await import("node:fs")).readFileSync(path.join(root, "villages/villages.js"), "utf8");
+const src = (await import("node:fs")).readFileSync(path.join(root, "villages/store.js"), "utf8");
 const set = new Set([...src.matchAll(/"(minecraft:[a-z_]+)"/g)].map((m) => m[1]).slice(0, 0)); // (ソースの文字列は使わない)
 const gh = CUSTOMS.find((c) => c.id === "custom:greenhouse");
 const names = new Set(Object.values(gh.palette).map((p) => p[0]));

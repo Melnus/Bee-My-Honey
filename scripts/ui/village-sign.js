@@ -5,7 +5,7 @@ import { matchVillage } from "../economy/rvb-bridge.js";
 import { listCores } from "../economy/core-registry.js";
 import { openVillageQuests } from "./labor-menu.js";
 import { noteError } from "../diag/errors.js";
-import { whCache } from "../villages/villages.js";
+import { whCache } from "../villages/store.js";
 import { signReport } from "../villages/warehouse.js";
 
 // ==========================================

@@ -2,8 +2,11 @@ import { world, system } from "@minecraft/server";
 
 import { MOB_EXCHANGE_BLOCKS } from "./data/mob-trade-data.js";
 
-import { startWeeklyMarketCycle } from "./economy/market-engine.js";
-import { startBankInterestOnSpawn } from "./economy/bank.js";
+import { startWeeklyMarketCycle, setWeeklyBillings } from "./economy/market-engine.js";
+import { applyLoanBilling } from "./economy/loan.js";
+import { applyCardBilling, applyMailOrderPrimeBilling } from "./economy/mail-order.js";
+import { applyInsuranceBilling } from "./economy/insurance.js";
+import { startBankInterestOnSpawn, applyBankInterest } from "./economy/bank.js";
 import { startLedgerScriptEvent } from "./economy/ledger.js";
 import { startPriceLevelScriptEvent } from "./economy/price-level.js";
 import { startMigrationOnSpawn } from "./economy/migration.js";
@@ -36,6 +39,9 @@ import { openExchangeMenu } from "./ui/exchange-menu.js";
 import { openLaborMenu } from "./ui/labor-menu.js";
 import { recordLicenseWork } from "./economy/labor.js";
 import { noteError } from "./diag/errors.js";
+
+// 週ごとの引き落としの順番(銀行の利息 → ローン → カード → プライム会費 → 保険料)。市場の週切り替えが、この順に呼ぶ。
+setWeeklyBillings([applyBankInterest, applyLoanBilling, applyCardBilling, applyMailOrderPrimeBilling, applyInsuranceBilling]);
 
 // ==========================================
 // エントリーポイント / Bootstrap

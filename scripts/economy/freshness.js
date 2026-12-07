@@ -10,6 +10,7 @@ import {
 } from "../data/food-data.js";
 import { LORE_MARK, HEX_LEN, TAIL_RE, freshnessPercent } from "./freshness-lore.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 食品の鮮度システム(在庫側): tick制・日単位スタンプ
@@ -306,7 +307,7 @@ export function runInventoryPatrol() {
 
 // 起動時に一度だけ呼ぶ。
 export function startFreshnessPatrol() {
-  system.runInterval(runInventoryPatrol, SCAN_INTERVAL_TICKS);
+  system.runInterval(perfWrap("freshness.patrol", runInventoryPatrol), SCAN_INTERVAL_TICKS);
   subscribeDebugEvents();
 }
 

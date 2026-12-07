@@ -11,6 +11,7 @@ import { reservedOf, restorePhysical, payBoneBuild, boneBuildQuote, villageBuild
 import { debitEmeralds, creditEmeralds, FLOW } from "./ledger.js";
 const balanceOf = (p) => p.getDynamicProperty("acc_emeralds") ?? 0;
 import { noteError } from "../diag/errors.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 村の建物・倉庫・鉱山・港(villages/ と estates/)との連携。口は economy/rvb-bridge.js の関数。
@@ -200,6 +201,6 @@ export function pumpWarehouse() {
 
 // ---------- 起動 ----------
 export function startRvbLink() {
-  try { system.runInterval(() => { try { pumpWarehouse(); } catch (e) { warn("pump", e); } }, 20); }
+  try { system.runInterval(perfWrap("rvb-link.pump", () => { try { pumpWarehouse(); } catch (e) { warn("pump", e); } }), 20); }
   catch (e) { warn("start", e); }
 }

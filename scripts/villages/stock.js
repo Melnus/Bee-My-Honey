@@ -1,6 +1,6 @@
 // stock.js — 村の倉庫(倉庫の建物 + 村の範囲のチェスト)の在庫と、倉庫からの引き出し
 import * as server from "@minecraft/server";
-import { whCache, whLoad, whSave } from "./villages.js";
+import { whCache, whLoad, whSave } from "./store.js";
 import { whCount, whSlots, whTake } from "./engine.js";
 import { VILLAGE_RANGE_XZ, VILLAGE_RANGE_Y } from "../common/config.js";
 import { noteError } from "../diag/errors.js";

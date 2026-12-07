@@ -3,11 +3,50 @@
 All notable changes to Bee My Honey are listed here, newest first.
 
 - **Stable release:** 0.4.5
-- **Latest release:** 0.7.15
+- **Latest release:** 0.7.19
 
 Versions 0.1.1 to 0.3.3 were summarized from the project's development notes. 0.3.2 was an internal snapshot and was never released.
 
 ---
+
+## 0.7.19 (scaling)
+
+Found with a new full-world simulation (`dev/tools/simulate-full-world.mjs`): the maximum 60 towns with all 540 plots built.
+
+### Changed
+- **Protection of estate buildings no longer builds a per-block set.** Every estate's non-air blocks (up to about 19,000 per building) were put one by one into a set that was rebuilt on every registration, demolition and village update. A simulated world with the maximum 60 towns and every plot built (540 estates) needed about 2 million entries, roughly 400 MB and 3.5 seconds per rebuild (the all-largest-buildings case ran out of memory). Protection is now looked up by position (a region index plus one cell of the building plan): the same blocks are protected (checked against the old method on 1.5 million positions), a rebuild takes 0.3 ms and one check about 1.5 microseconds.
+
+### Internal
+- `dev/tools/simulate-full-world.mjs` builds a fully built world outside the game and measures saved-data size, startup reads and per-event costs. A new check (`check_protect_equiv.mjs`) compares the new protection lookup with the old per-block set; there are now 50 automated checks.
+
+### Compatibility
+No saved-data format change since 0.7.18.
+
+## 0.7.18 (performance)
+
+Measured in game with the new `/scriptevent bmh:perf`: the periodic work of the whole add-on now takes about 0.7% of one core (about 4.6 s in 11 minutes of play). No gameplay was changed except the new town limit below.
+
+### Changed
+- **The village patrol is about 30 times lighter.** While no registered village was near a player, the bell search read about 50,000 blocks one by one every 10 seconds (up to 5 seconds per pass). It now uses a range query and picks the same bell as before (checked against the old search on 3,000 random layouts). Measured per pass: average 712 ms -> 21 ms, worst case 5,125 ms -> 85 ms.
+- **The underground dungeon timers sleep while no dungeon exists.** Seven periodic jobs used to run all the time. They now start when a dungeon run is created, when a saved run exists, or when a player re-enters an underground dimension, and stop when everything is empty. The surface entrance is still closed (unchanged).
+- **Hint prompts no longer ray-cast for players who turned hints off.**
+- **Plot layouts (towns) are stored one key per town** (`bmh:town:<id>` plus the index `bmh:towns`) instead of one large array, so the world no longer risks hitting the 32,767-byte limit of a single dynamic property. Existing worlds are converted automatically on first load (the old keys are removed only after the new ones are verified).
+- **Town limit: 60 per world.** Past that, the plot layout menu says "Towns already flourish as far as the eye can see in this world" and nothing is charged.
+
+### Added
+- `/scriptevent bmh:perf` shows how heavy each periodic job is (calls, average, worst case, total) and the size of the saved data. `/scriptevent bmh:perf clear` resets the counters.
+- **Land registry (foundation only).** Every usable plot of a town is also registered as a standalone 40x40x40 land plot (`bmh:plot:<id>`, looked up by position through 128x128 region buckets). Nothing uses it yet; `/scriptevent bmh:land` shows the plot you are standing in. Buying, selling and protection come later.
+
+### Internal
+- The `common/base.js` / `common/tools.js` hubs were split up and the import cycles between villages, estates and common were removed (only the menu back/forward pairs in `ui/` remain). The weekly billing order (bank interest, loans, cards, Prime, insurance) is now set in `main.js`; the order is unchanged. Three unused functions were removed.
+- Architecture rules, refactoring guide, a Minecraft API usage ledger and a save-key list were added under `dev/`, with 49 automated checks (cycles, layering, save keys, API ledger, billing order, plot storage, land registry, dungeon idle).
+
+### Compatibility
+Existing worlds load as before. After the first load with 0.7.18, plot layouts are in the new format; going back to an older version afterwards will not show those towns, so keep a backup before updating.
+
+The plot layout (towns) and the land registry are a preview of the plot system that will be extended in 0.8.x. Their data format is not guaranteed to carry over to 0.8.x: plots may be detected again from the world (or rebuilt from the town records) and re-registered instead of being migrated.
+
+The plot concept (plot layouts, towns and the land registry) will be extended in 0.8.x. **Its saved data is not guaranteed to carry over to 0.8.x**: plot layouts and land plots made with 0.7.x may have to be made again.
 
 ## 0.7.15
 

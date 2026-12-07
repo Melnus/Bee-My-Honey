@@ -140,11 +140,11 @@ const tabs=document.getElementById('tabs');DATA.forEach((b,i)=>{const e=document
 
 /* ---- 日本語 / English ---- */
 const NAMES={'custom:birch_lodge':'Birch Lodge','custom:bell':'Bell','custom:mine':'Mine','custom:port':'Port','custom:warehouse':'Warehouse','custom:woodshop':'Woodshop','custom:greenhouse':'Greenhouse','custom:datacenter':'Data Center'};
-const TX={ja:{title:'建物3Dビューア',sub:'Bee My Honey 0.7.15 の制作物データ(data/customs)を、そのまま立体にして見られます。',hint:'ドラッグで回転 / ピンチで拡大 / タップでブロック名',layers:'表示する段',auto:'自動で回す',group:'建物の選択',btn:'English',doc:'建物3Dビューア',
+const TX={ja:{title:'建物3Dビューア',sub:'Bee My Honey 0.7.19 の制作物データ(data/customs)を、そのまま立体にして見られます。',hint:'ドラッグで回転 / ピンチで拡大 / タップでブロック名',layers:'表示する段',auto:'自動で回す',group:'建物の選択',btn:'English',doc:'建物3Dビューア',
  id:'ID',no:'番号',size:'寸法',origin:'原点',total:'総ブロック',mats:'主な素材',anchor:'アンカー',port:'港の設定',extras:'付属データ',
  sizeV:(b)=>`幅${b.w} × 高さ${b.h} × 奥行${b.d}`,originV:(b)=>'最小隅(0,0,0)'+(b.depth?`、原点より${b.depth}段下から造る`:''),totalV:n=>n+' 個',
  portV:(b)=>`水色の箱=蛇口${b.port.tap.length}か所、橙の箱=着岸位置[${b.port.landing}](青氷は施工時に水へ変わります)`,extrasV:n=>`${n}件(植木鉢・看板などの別構造物。ここでは表示しません)`},
- en:{title:'Building 3D Viewer',sub:'The build data in Bee My Honey 0.7.15 (data/customs), shown as 3D models as-is.',hint:'Drag to rotate / pinch to zoom / tap a block for its name',layers:'Layers shown',auto:'Auto-rotate',group:'Choose a building',btn:'日本語',doc:'Building 3D Viewer',
+ en:{title:'Building 3D Viewer',sub:'The build data in Bee My Honey 0.7.19 (data/customs), shown as 3D models as-is.',hint:'Drag to rotate / pinch to zoom / tap a block for its name',layers:'Layers shown',auto:'Auto-rotate',group:'Choose a building',btn:'日本語',doc:'Building 3D Viewer',
  id:'ID',no:'No.',size:'Size',origin:'Origin',total:'Total blocks',mats:'Main materials',anchor:'Anchor',port:'Port settings',extras:'Extra data',
  sizeV:(b)=>`${b.w} wide × ${b.h} high × ${b.d} deep`,originV:(b)=>'Minimum corner (0,0,0)'+(b.depth?`; built starting ${b.depth} layer${b.depth>1?'s':''} below the origin`:''),totalV:n=>n+' blocks',
  portV:(b)=>`Cyan boxes = ${b.port.tap.length} taps, orange box = landing [${b.port.landing}] (blue ice turns into water when built)`,extrasV:n=>`${n} item${n>1?'s':''} (separate structures such as flower pots and signs; not shown here)`}};

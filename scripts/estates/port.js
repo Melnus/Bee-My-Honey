@@ -2,7 +2,8 @@
 import * as server from "@minecraft/server";
 import { ActionFormData } from "@minecraft/server-ui";
 import { CUSTOMS, rotPoint } from "./customs.js";
-import { estCache, estLoad, estLive, showFormRetry } from "./estates.js";
+import { estCache, estLoad, estLive } from "./registry.js";
+import { showFormRetry } from "../common/forms.js";
 import { noteError } from "../diag/errors.js";
 import { tr, customName } from "../common/bi.js";
 

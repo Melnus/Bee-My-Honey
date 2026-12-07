@@ -5,11 +5,17 @@
 ```
 dev/
   CONVENTIONS.md        この規約
+  ARCHITECTURE.md       フォルダの役割と、機能の振り分け基準・依存の向き
+  REFACTORING.md        リファクタリングの進め方と、これまでの記録
+  perf-backlog.md       性能の持ち越し(0.8.x で最適化する候補と、見直す目安)
   KNOWLEDGE.md          ハマった/方針転換した教訓
   MILESTONES.md         いまの到達点とこれから(過去の経緯は CHANGELOG.md が正本)
   HANDOFF.md            セッションを引き継ぐ手順と、作業の流れ
   real-device-checklist.md  実機でしか確認できない項目の手順
   check/                検算スクリプト(check_*.mjs)・run-all.mjs・check_undefined.js
+  tools/                台帳を作るスクリプト(api-ledger.mjs / save-keys.mjs)と、最大規模の世界のシミュレーション(simulate-full-world.mjs)
+  api-ledger.md         マイクラAPIの使用台帳(tools/api-ledger.mjs で作る)
+  save-keys.txt         セーブデータ(動的プロパティ)のキー一覧(tools/save-keys.mjs で作る)
   guide/                実装が決まっている運用ガイド(価格・クエスト・取引リスト)
   spec/                 実装済みの仕様書(取引所・村と会社・開発銀行・派遣・ローンなど)
   sketch/               まだ実装していない構想・案だけ(実装したら削除する)
@@ -75,3 +81,11 @@ UIが絡む新しい分岐を書いたら、実際にゲーム内でそのボタ
 - **`world.getDynamicProperty`は起動直後(early execution)には読めない**。初回利用時に遅延して読む(`freshness.js`の`advanceClock`と同じ)。
 - **ワールドの動的プロパティは1本あたり約32KBが上限**。出品リストのようにJSONで溜めるものは、件数に上限を設ける(`FM_MAX_ORDERS_PER_GENRE`)。
 - `event.cancel`などの`beforeEvents`内では、ワールドを変更する処理を直接呼べない。`system.run(...)`で1tick後に回す(`main.js`の入口判定がその形)。
+
+## 7. 置き場所と依存の向きは ARCHITECTURE.md に従う(0.8)
+
+- 新しいコードを書く前に ARCHITECTURE.md の §2(振り分けの手順)を見る。
+- ファイルの循環と、フォルダをまたぐ新しい import の向きは `check_cycles.mjs` が止める。直す前に ARCHITECTURE.md §4 の切り方を試す。
+- セーブデータのキー(`save-keys.txt`)は変えない・消さない。足したら一覧を作り直す。
+- 新しいマイクラAPIの使い方を足したら `api-ledger.md` を作り直す。
+- 定期処理は `perfWrap` で包み、何もない時は早く抜ける。

@@ -1,6 +1,6 @@
 // villages/index.js(村まわりの入口。旧 handshake.js → bridge.js)— 村・不動産まわりを機能ごとに分けたファイル
 import * as server from "@minecraft/server";
-import { bellsOf, villageRecordNear, whCache, whLoad } from "./villages.js";
+import { bellsOf, villageRecordNear, whCache, whLoad } from "./store.js";
 import { takeFromVillage, villageStockOf } from "./stock.js";
 import { questSignVillage } from "./warehouse.js";
 import { whGiveStack } from "./engine.js";

@@ -2,11 +2,13 @@ import { tr } from "../common/bi.js";
 // grade.js — 村・不動産まわりを機能ごとに分けたファイル
 import * as server from "@minecraft/server";
 import { getBlockSafe } from "../common/util.js";
-import { permToData, structCache, structRegLoad, structDestroy } from "../common/tools.js";
-import { findOriginBone, reportError } from "../common/base.js";
-import { estCache, estDestroy, estLive, estLoad } from "./estates.js";
+import { permToData } from "../common/util.js";
+import { structCache, structRegLoad, structDestroy } from "./structs.js";
+import { findOriginBone } from "./origin.js";
+import { reportError } from "../diag/report.js";
+import { estCache, estDestroy, estLive, estLoad } from "./registry.js";
 import { gauge } from "./mine.js";
-import { whRebuildSet } from "../villages/villages.js";
+import { whRebuildSet } from "../villages/store.js";
 import { shared } from "../common/state.js";
 import { noteError } from "../diag/errors.js";
 import { prefOn } from "../common/prefs.js";

@@ -7,6 +7,7 @@ import { unitPrice, reservedCash } from "./village-demand.js";
 import { jobInputNeeds } from "./village-jobs.js";
 import { creditEmeralds, FLOW } from "./ledger.js";
 import { coreNamePair } from "../i18n/names.js";
+import { perfWrap } from "../diag/perf.js";
 
 // ==========================================
 // 村のイベント(在庫の偏り型) / Village Events  (チケットB ★1段目。作者の決定 2026-11-06)
@@ -159,12 +160,12 @@ export function deliverUrgent(coreId, evId, qty, player, ops, day = world.getDay
 }
 
 export function startVillageEvents() {
-  system.runInterval(() => {
+  system.runInterval(perfWrap("village-events.tick", () => {
     try {
       const day = world.getDay();
       if (world.getDynamicProperty(DAY_KEY) === day) return;
       world.setDynamicProperty(DAY_KEY, day);
       updateVillageEvents(day);
     } catch (e) { console.warn("[BeeMyHoney] village events: " + e); }
-  }, 1200);
+  }), 1200);
 }

@@ -10,127 +10,37 @@ import { resolveHouseBlocks, rotPos, rotStates, houseDims, WAREHOUSE_MATS, HOUSE
 import { CUSTOMS, rotateCustomEntry } from "../estates/customs.js";
 import { isBabyV } from "./stock.js";
 import { scanSite, siteOf, whGive, whGiveStack, whSlots, whTotalItems } from "./engine.js";
-import { estCache, estLoad, estLive, showFormRetry } from "../estates/estates.js";
-import { estateVolumeAt } from "../common/tools.js";
+import { estCache, estLoad, estLive, estateVolumeAt } from "../estates/registry.js";
+import { showFormRetry } from "../common/forms.js";
 import { refreshVillages } from "./index.js";
-import { reportError } from "../common/base.js";
+import { whCache, isWhProtected, whRebuildSet, whLoad, whSave, whDelete, whResetStore, takeWhSeq, villageRecordNear, bellsOf, baseBoxList, inBaseBox, HARVESTABLE_CROPS, housePlacedBlocks } from "./store.js";
+import { professionOf, restoreVanillaSchedule, onDuty } from "./villager.js";
+import { fieldCycle, isPlant } from "./farm.js";
+import { reportError } from "../diag/report.js";
 import { catchUpProduction, ensureSign, fletcherConversion, maybeSortWarehouse, updateBoard } from "./warehouse.js";
 import { noteError } from "../diag/errors.js";
+import { perfWrap, perfTime } from "../diag/perf.js";
+import { nearestBell, scanFirstBell } from "./bell-search.js";
 
 
-// ---------- 職業とバニラ日課の基礎 ----------
-// 職業は variant で読む。バニラ日課の復元は bmh:fix(旧版で日課グループを
-// 失った個体の修復)だけに残し、常駐の付け替えは 0.1.0 で廃止した。
-function isWorkTime() {
-    let t = 0;
-    try { t = server.world.getTimeOfDay(); } catch (e) { noteError("villages/villages:isWorkTime:L21", e); return false; }
-    return t < 8000 || (t >= 10000 && t < 12000);
-}
 
-const PROF_BY_VARIANT = { 0: "unskilled", 1: "farmer", 2: "fisher", 3: "shepherd", 4: "fletcher", 5: "librarian", 6: "cartographer", 7: "cleric", 8: "armorer", 9: "weaponsmith", 10: "toolsmith", 11: "butcher", 12: "leatherworker", 13: "mason", 14: "nitwit" };
-
-export function professionOf(v) {
-    try { return PROF_BY_VARIANT[v.getComponent("minecraft:variant")?.value] ?? null; } catch (e) { noteError("villages/villages:professionOf:L28", e); return null; }
-}
-
-const WORK_EVENT = { farmer: "minecraft:schedule_work_farmer", fisher: "minecraft:schedule_work_fisher", librarian: "minecraft:schedule_work_librarian" };
-
-function vanillaScheduleEvent(prof, tod) {
-    if (tod >= 12000) return "minecraft:schedule_bed_villager";
-    if (tod >= 11000) return "minecraft:schedule_home_villager";
-    if (tod >= 8000 && tod < 10000) return "minecraft:schedule_gather_villager";
-    if (prof === "unskilled" || prof === "nitwit") return "minecraft:schedule_wander_villager";
-    return WORK_EVENT[prof] ?? "minecraft:schedule_work_pro_villager";
-}
-
-export function restoreVanillaSchedule(v) {
-    if (!valid(v) || isBabyV(v)) return;
-    let tod = 0;
-    try { tod = server.world.getTimeOfDay(); } catch (e) { noteError("villages/villages:restoreVanillaSchedule:L44", e); return; }
-    try { v.triggerEvent(vanillaScheduleEvent(professionOf(v), tod)); } catch (e) { noteError("villages/villages:restoreVanillaSchedule:L44", e); }
-}
-
-// 生産の対象: 仕事時間・大人・職業持ち・寝ていない
-export function onDuty(v) {
-    if (isBabyV(v) || !isWorkTime()) return false;
-    try { if (v.isSleeping === true) return false; } catch (e) { noteError("villages/villages:onDuty:L50", e); }
-    const pr = professionOf(v);
-    return !!pr && pr !== "unskilled" && pr !== "nitwit";
-}
-
+// プレイヤーの近くの鐘を探す。範囲検索(getBlocks)で鐘の位置だけを集め、元の探索順で一番先に見つかるはずだった鐘を返す
+// (順番の取り決めは bell-search.js。検算は check_bell_search.mjs)。
+// 以前は 49x49 の柱 x 21段 = 約5万ブロックを1つずつ読んでいて、村の近くにいない間は約10秒ごとに数秒かかっていた(bmh:perf)。
 function findBellNear(dim, c, radius = 24) {
     const cx = Math.floor(c.x), cy = Math.floor(c.y), cz = Math.floor(c.z);
-    for (let r = 0; r <= radius; r++) {
-        for (let dx = -r; dx <= r; dx++) {
-            for (let dz = -r; dz <= r; dz++) {
-                if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-                const x = cx + dx, z = cz + dz;
-                for (let y = cy + 10; y >= cy - 10; y--) {
-                    const b = getBlockSafe(dim, { x, y, z });
-                    if (b && b.typeId === "minecraft:bell") return { x, y, z };
-                }
-            }
-        }
-    }
-    return null;
+    try {
+        const found = dim.getBlocks(new server.BlockVolume({ x: cx - radius, y: cy - 10, z: cz - radius }, { x: cx + radius, y: cy + 10, z: cz + radius }), { includeTypes: ["minecraft:bell"] }, true);
+        return nearestBell(found.getBlockLocationIterator(), cx, cz);
+    } catch (e) { noteError("villages/villages:findBellNear:getBlocks", e); }
+    // 範囲検索が使えなかったときの予備(従来どおり1ブロックずつ読む)
+    return scanFirstBell((x, y, z) => { const b = getBlockSafe(dim, { x, y, z }); return !!b && b.typeId === "minecraft:bell"; }, cx, cy, cz, radius);
 }
 
 // ---------- 農民の畑サイクル ----------
 // 農民はコンポスター前に立ち、近辺の作物の成長を少しずつ上げ、最大になったら
 // 連鎖で全部刈り取り(倉庫へ)、耕地に元の作物か今日の作物を成長0で植え直す。
 // 連鎖は1日3回まで/農民。やることはブロックの成長状態の読み書きだけで軽い。
-const CROP_BLOCKS = { "minecraft:wheat": "minecraft:wheat", "minecraft:carrots": "minecraft:carrot", "minecraft:potatoes": "minecraft:potato", "minecraft:beetroot": "minecraft:beetroot" };
-
-const CROP_FOR_ITEM = { "minecraft:wheat": "minecraft:wheat", "minecraft:potato": "minecraft:potatoes", "minecraft:carrot": "minecraft:carrots", "minecraft:beetroot": "minecraft:beetroot" };
-
-function setCrop(dim, x, y, z, type, growth) {
-    const b = getBlockSafe(dim, { x, y, z });
-    if (!b) return;
-    try { b.setPermutation(server.BlockPermutation.resolve(type, { growth })); } catch (e) { noteError("villages/villages:setCrop:L83", e); }
-}
-
-export function fieldCycle(dim, rec, site, v, ds) {
-    if (!site.field.length) return;
-    const vl = v.location;
-    const pts = site.field
-        .map((f) => ({ x: f[0], y: f[1], z: f[2], d: Math.hypot(f[0] - vl.x, f[1] - vl.y, f[2] - vl.z) }))
-        .filter((f) => f.d <= 24).sort((a, b) => a.d - b.d).slice(0, 16);
-    if (!pts.length) return;
-    const planted = [], empties = [];
-    for (const f of pts) {
-        const b = getBlockSafe(dim, { x: f.x, y: f.y + 1, z: f.z });
-        if (!b) continue;
-        const t = b.typeId;
-        if (CROP_BLOCKS[t]) {
-            let g = 0;
-            try { g = b.permutation.getState("growth") ?? 0; } catch (e) { noteError("villages/villages:fieldCycle:L100", e); }
-            planted.push({ ...f, type: t, g });
-        } else if (t === "minecraft:air") empties.push(f);
-    }
-    // 成長を1段上げる
-    let bumped = null;
-    for (const c of planted) {
-        if (c.g < 7) { setCrop(dim, c.x, c.y + 1, c.z, c.type, c.g + 1); c.g += 1; if (!bumped) bumped = c; }
-    }
-    if (bumped) { try { dim.spawnParticle("minecraft:villager_happy", { x: bumped.x + 0.5, y: bumped.y + 1.6, z: bumped.z + 0.5 }); } catch (e) { noteError("villages/villages:fieldCycle:L109", e); } }
-    const chains = ds.farmChains[v.id] ?? 0;
-    const mature = planted.filter((c) => c.g >= 7);
-    if (mature.length && chains < 3) {
-        // 連鎖: 最大の作物を全部刈って倉庫へ、同じ作物を成長0で植え直す
-        for (const c of mature) {
-            whGive(dim, rec, CROP_BLOCKS[c.type], 2);
-            setCrop(dim, c.x, c.y + 1, c.z, c.type, 0);
-        }
-        try { dim.spawnParticle("minecraft:villager_happy", { x: mature[0].x + 0.5, y: mature[0].y + 1.6, z: mature[0].z + 0.5 }); } catch (e) { noteError("villages/villages:fieldCycle:L118", e); }
-        // 空いてる耕地には今日の作物を植える
-        for (const f of empties.slice(0, 8)) setCrop(dim, f.x, f.y + 1, f.z, CROP_FOR_ITEM[ds.crops[Math.floor(Math.random() * 2)]], 0);
-        ds.farmChains[v.id] = chains + 1;
-        whSave(rec);
-    } else if (!planted.length && empties.length) {
-        // 畑が空からの始まり: 今日の作物を少し植える
-        for (const f of empties.slice(0, 4)) setCrop(dim, f.x, f.y + 1, f.z, CROP_FOR_ITEM[ds.crops[Math.floor(Math.random() * 2)]], 0);
-    }
-}
 
 // ---------- 村の持続: 倉庫・保護・人口フロア ----------
 // 作者の設計: 村のチェストを倉庫にし、職業ごとの生産物を入れる。無ければ鐘の
@@ -143,117 +53,12 @@ export function fieldCycle(dim, rec, site, v, ds) {
 // 人口フロア: 村の人数が10人以下なら夕方にパンを配り、繁殖を促す(繁殖そのもの
 // はエンジン側: 食料の拾得+空きベッドが条件)。ゴーレムは村の近くに出たら消す
 // (傭兵が代わりを務めるため。ドロップなし)。
-const WH_IDS_KEY = "rvb:wh_ids";
-
-export const whCache = new Map();
- // id -> record
-const whProtected = new Set();
- // "dimId|x,y,z"
-// 台座の段階(stage:"base")の建物は、箱いっぱい(建物の全範囲)を保護する: 壊す・置く・爆発をはじく。完成後は従来どおり建物のブロックだけ。
-let baseBoxes = [];
-export function baseBoxList() { return baseBoxes; }
-export function inBaseBox(dimId, x, y, z) {
-    for (const b of baseBoxes) if (b.dim === dimId && x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && z >= b.z0 && z <= b.z1) return true;
-    return false;
-}
-let whLoaded = false;
-
-let whSeq = 1;
-
-function whKey(dimId, x, y, z) { return `${dimId}|${x},${y},${z}`; }
-
-// 建物の中にあっても保護しない「育てて収穫する植物」。畑(農地・土・泥)は保護のまま、その上の作物だけ壊して収穫できる。
-export const HARVESTABLE_CROPS = new Set([
-  "minecraft:wheat", "minecraft:carrots", "minecraft:potatoes", "minecraft:beetroot",
-  "minecraft:melon_stem", "minecraft:pumpkin_stem", "minecraft:reeds", "minecraft:bamboo", "minecraft:bamboo_sapling",
-  "minecraft:nether_wart", "minecraft:sweet_berry_bush", "minecraft:cocoa", "minecraft:red_mushroom", "minecraft:brown_mushroom",
-  "minecraft:torchflower_crop", "minecraft:pitcher_crop", "minecraft:wildflowers"
-]);
-
-export function whRebuildSet() {
-    whProtected.clear();
-    baseBoxes = [];
-    for (const rec of whCache.values()) {
-        for (const [x, y, z] of rec.blocks) whProtected.add(whKey(rec.dim, x, y, z));
-        if (rec.house) for (const hb of housePlacedBlocks(rec)) whProtected.add(whKey(rec.dim, hb.x, hb.y, hb.z));
-        for (const [x, y, z] of rec.found ?? []) whProtected.add(whKey(rec.dim, x, y, z));
-        for (const [x, y, z] of rec.pad ?? []) whProtected.add(whKey(rec.dim, x, y, z));
-    }
-    estLoad();
-    for (const e of estCache.values()) {
-        if (!estLive(e)) continue; // 破棄された建物は保護しない
-        const entry = CUSTOMS.find((c) => c.id === e.customId);
-        if (!entry) continue;
-        const rc = rotateCustomEntry(entry, e.rot);
-        const depth = rc.depth || 0;
-        if (e.stage === "base") { // 台座の段階: 台座の上の空間も含め、建物の全範囲を箱で保護する
-            baseBoxes.push({ id: e.id, dim: e.dim, x0: e.ox, x1: e.ox + rc.w - 1, y0: e.oy, y1: e.oy + Math.max(1, rc.layers.length - depth) - 1, z0: e.oz, z1: e.oz + rc.d - 1, w: rc.w, d: rc.d });
-            continue;
-        }
-        for (let ly = 0; ly < rc.layers.length; ly++) {
-            const rows = rc.layers[ly];
-            for (let z = 0; z < rows.length; z++) for (let x = 0; x < rows[z].length; x++) {
-                if (rows[z][x] !== "." && !HARVESTABLE_CROPS.has(rc.palette[rows[z][x]]?.[0])) whProtected.add(whKey(e.dim, e.ox + x, e.oy - depth + ly, e.oz + z));
-            }
-        }
-    }
-}
-
-// 保存された台帳を読み直す(外から台帳が書き換わったとき用)。
-export function whReset() {
-    whCache.clear(); whProtected.clear(); whLoaded = false; padGivenCache = null; whSeq = 1;
-}
-
-export function whLoad() {
-    if (whLoaded) return;
-    whLoaded = true;
-    try {
-        const ids = JSON.parse(server.world.getDynamicProperty(WH_IDS_KEY) ?? "[]");
-        for (const id of ids) {
-            const raw = server.world.getDynamicProperty(`rvb:wh:${id}`);
-            if (!raw) continue;
-            const rec = JSON.parse(raw);
-            whCache.set(rec.id, rec);
-            const n = parseInt(String(rec.id).replace("wh", ""), 10);
-            if (Number.isFinite(n) && n >= whSeq) whSeq = n + 1;
-        }
-    } catch (e) { noteError("villages/villages:whLoad:L188", e); }
-    whRebuildSet();
-}
-
-export function whSave(rec) {
-    try {
-        server.world.setDynamicProperty(`rvb:wh:${rec.id}`, JSON.stringify(rec));
-        server.world.setDynamicProperty(WH_IDS_KEY, JSON.stringify([...whCache.keys()]));
-    } catch (e) { noteError("villages/villages:whSave:L196", e); }
-}
-
-function whDelete(rec) {
-    whCache.delete(rec.id);
-    try {
-        server.world.setDynamicProperty(`rvb:wh:${rec.id}`, undefined);
-        server.world.setDynamicProperty(WH_IDS_KEY, JSON.stringify([...whCache.keys()]));
-    } catch (e) { noteError("villages/villages:whDelete:L204", e); }
-    whRebuildSet();
-}
-
-export function villageRecordNear(dim, loc, maxDist) {
-    whLoad();
-    for (const rec of whCache.values()) {
-        if (rec.dim !== dim.id) continue;
-        for (const b of bellsOf(rec)) {
-            if (Math.hypot(b[0] - loc.x, b[1] - loc.y, b[2] - loc.z) <= maxDist) return rec;
-        }
-    }
-    return null;
-}
 
 // ---------- 村の統合 ----------
 // 鐘が複数ある大きな村(合体した村)は1つの村として扱う。鐘同士が
 // MERGE_RANGE 以内なら同じ村。倉庫は1つに寄せ、負けた側の物資は勝ち側へ移す。
 const MERGE_RANGE = 64;
 
-export function bellsOf(rec) { return rec.bells ?? [rec.bell]; }
 
 export function moveAllItems(dim, from, to) {
     for (const c of whSlots(dim, from)) {
@@ -295,11 +100,6 @@ function mergePass() {
 // 0.1.11 で関数を削除した際、この定義も巻き込んで消してしまい、
 // columnGround を使う探索(土台・道・建設地)が ReferenceError で全部止まっていた。
 // 巡回側の try/catch が例外を握るため、無反応に見える事故だった。0110 から復元。
-const PLANT_IDS = new Set(["minecraft:short_grass", "minecraft:tall_grass", "minecraft:tallgrass", "minecraft:fern", "minecraft:large_fern", "minecraft:double_plant", "minecraft:doubleplant", "minecraft:sunflower", "minecraft:lilac", "minecraft:rose_bush", "minecraft:peony", "minecraft:pitcher_plant", "minecraft:torchflower", "minecraft:pink_petals", "minecraft:wildflowers", "minecraft:dead_bush", "minecraft:dandelion", "minecraft:poppy", "minecraft:allium", "minecraft:azure_bluet", "minecraft:oxeye_daisy", "minecraft:cornflower", "minecraft:lily_of_the_valley", "minecraft:wither_rose", "minecraft:open_eyeblossom", "minecraft:closed_eyeblossom", "minecraft:leaf_litter", "minecraft:firefly_bush", "minecraft:bush", "minecraft:short_dry_grass", "minecraft:tall_dry_grass", "minecraft:cactus_flower"]);
-
-export function isPlant(typeId) {
-    return PLANT_IDS.has(typeId) || typeId.endsWith("_flower") || typeId.endsWith("_tulip") || typeId.endsWith("_orchid");
-}
 
 function columnGround(dim, x, z, yTop, yBottom) {
     // 空気と植物を除いた一番上のブロック=その柱の地面
@@ -314,21 +114,6 @@ function columnGround(dim, x, z, yTop, yBottom) {
 
 export function worldDay() { try { return server.world.getDay(); } catch (e) { noteError("villages/villages:worldDay:L284", e); return 0; } }
 
-function houseBlocksLocal(rec) {
-    return resolveHouseBlocks(rec && rec.mat ? rec.mat : "birch");
-}
-
-function housePlacedBlocks(rec, onlyStage = null) {
-    const h = rec.house;
-    if (!h) return [];
-    const out = [];
-    for (const b of houseBlocksLocal(rec)) {
-        if (onlyStage === null ? b.g > h.stage : b.g !== onlyStage) continue;
-        const [dx, dy, dz] = rotPos(b.p, h.rot);
-        out.push({ x: h.ox + dx, y: h.oy + dy, z: h.oz + dz, t: b.t, s: rotStates(b.s, h.rot) });
-    }
-    return out;
-}
 
 export function placeHouseStage(dim, rec, g) {
     for (const hb of housePlacedBlocks(rec, g)) {
@@ -536,7 +321,7 @@ function findBonePad(dim, bell) {
         const [cx, cz] = k.split(",").map(Number);
         let ok = true;
         for (let x = cx; x < cx + 6 && ok; x++) for (let z = cz; z < cz + 6 && ok; z++) {
-            if (cells.get(`${x},${z}`) !== y || whProtected.has(whKey(dim.id, x, y, z))) ok = false;
+            if (cells.get(`${x},${z}`) !== y || isWhProtected(dim.id, x, y, z)) ok = false;
         }
         if (!ok) continue;
         // 上の空間(6x6x6)が空気・水・植物だけか(海中なら水で埋まっていてよい)
@@ -678,7 +463,7 @@ function attachHouse(dim, bell, house, lightRec, player) {
         rec.found = house.found; rec.pad = house.pad; rec.mat = house.mat;
         delete rec.detectOnly;
     } else {
-        rec = { id: `wh${whSeq++}`, dim: dim.id, bell: [bell.x, bell.y, bell.z], blocks: house.blocks, slots: house.slots, placed: true, house: house.house, found: house.found, pad: house.pad, mat: house.mat, lastFeedDay: -1 };
+        rec = { id: `wh${takeWhSeq()}`, dim: dim.id, bell: [bell.x, bell.y, bell.z], blocks: house.blocks, slots: house.slots, placed: true, house: house.house, found: house.found, pad: house.pad, mat: house.mat, lastFeedDay: -1 };
         whCache.set(rec.id, rec);
     }
     whSave(rec);
@@ -706,7 +491,7 @@ export function buildWarehouseFromBone(player, bone) {
     }
     const ax = bone.x - 2, az = bone.z - 2, y = bone.y;
     for (let x = ax; x < ax + 6; x++) for (let z = az; z < az + 6; z++) {
-        if (whProtected.has(whKey(dim.id, x, y, z))) { say(tr(player, "§c[BMH 村]§r 保護された建物と重なるため、ここには建てられません", "§c[BMH Village]§r It overlaps a protected building, so you cannot build here")); return { ok: false, reason: "blocked" }; }
+        if (isWhProtected(dim.id, x, y, z)) { say(tr(player, "§c[BMH 村]§r 保護された建物と重なるため、ここには建てられません", "§c[BMH Village]§r It overlaps a protected building, so you cannot build here")); return { ok: false, reason: "blocked" }; }
         for (let yy = y + 1; yy <= y + 6; yy++) {
             const b = getBlockSafe(dim, { x, y: yy, z });
             const t = b?.typeId;
@@ -769,7 +554,7 @@ function tryRegisterBell(dim, bell, player, verbose, contract = false) {
     // 契約(鐘にインクを使う)でないときは、検知だけの村として登録する。倉庫は建てない。
     if (!contract) {
         if (!lightRec) {
-            const rec = { id: `wh${whSeq++}`, dim: dim.id, bell: [bell.x, bell.y, bell.z], bells: [[bell.x, bell.y, bell.z]], blocks: [], slots: 0, placed: false, detectOnly: true, lastFeedDay: -1 };
+            const rec = { id: `wh${takeWhSeq()}`, dim: dim.id, bell: [bell.x, bell.y, bell.z], bells: [[bell.x, bell.y, bell.z]], blocks: [], slots: 0, placed: false, detectOnly: true, lastFeedDay: -1 };
             whCache.set(rec.id, rec);
             whSave(rec);
             whRebuildSet();
@@ -841,7 +626,7 @@ try {
     server.world.beforeEvents.playerBreakBlock.subscribe((ev) => {
         const b = ev.block;
         const inBase = inBaseBox(b.dimension.id, b.x, b.y, b.z);
-        if (!inBase && !whProtected.has(whKey(b.dimension.id, b.x, b.y, b.z))) return;
+        if (!inBase && !isWhProtected(b.dimension.id, b.x, b.y, b.z)) return;
         ev.cancel = true;
         if (inBase) {
             const p0 = ev.player;
@@ -883,17 +668,17 @@ try {
 try {
     server.world.beforeEvents.explosion.subscribe((ev) => {
         const all = ev.getImpactedBlocks();
-        const kept = all.filter((b) => !whProtected.has(whKey(b.dimension.id, b.x, b.y, b.z)) && !inBaseBox(b.dimension.id, b.x, b.y, b.z));
+        const kept = all.filter((b) => !isWhProtected(b.dimension.id, b.x, b.y, b.z) && !inBaseBox(b.dimension.id, b.x, b.y, b.z));
         if (kept.length !== all.length) ev.setImpactedBlocks(kept);
     });
 } catch (e) { noteError("villages/villages:init_villages:L727", e); }
 
  // recId -> 最後に見回りが触れた tick 
-server.system.runInterval(() => {
+server.system.runInterval(perfWrap("villages.tick", () => {
     whLoad();
-    mergePass();
-    refreshVillages();
-    for (const p of server.world.getPlayers()) { try { ensureVillage(p); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L773", e); } }
+    perfTime("villages.merge", mergePass);
+    perfTime("villages.refresh", refreshVillages);
+    for (const p of server.world.getPlayers()) { try { perfTime("villages.ensure", () => ensureVillage(p)); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L773", e); } }
     for (const rec of [...whCache.values()]) {
         let dim;
         try { dim = server.world.getDimension(rec.dim); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L777", e); continue; }
@@ -1074,5 +859,10 @@ server.system.runInterval(() => {
         try { tod = server.world.getTimeOfDay(); } catch (e) { noteError("villages/villages:(コールバック: runInterval):L946", e); }
         fletcherConversion(dim, rec, tod);
     }
-}, 200);
+}), 200);
+}
+
+// 保存された台帳を読み直す(外から台帳が書き換わったとき用)。
+export function whReset() {
+    whResetStore(); padGivenCache = null;
 }
